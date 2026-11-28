@@ -3,7 +3,6 @@ import { DESCRIPTION_LIMIT, type ProfileErrors, type ProfileForm } from "./profi
 const EMAIL = /^\S+@\S+\.\S+$/;
 const PHONE = /^\+?[\d\s()-]{7,20}$/;
 const WEBSITE = /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i;
-const INSTAGRAM = /^@?[\w.]{1,30}$/;
 
 export function validateProfile(form: ProfileForm): ProfileErrors {
   const errors: ProfileErrors = {};
@@ -14,8 +13,6 @@ export function validateProfile(form: ProfileForm): ProfileErrors {
   if (!PHONE.test(form.phone.trim())) errors.phone = "Enter a valid phone number";
   if (!EMAIL.test(form.email.trim())) errors.email = "Enter a valid email address";
   if (form.website.trim() && !WEBSITE.test(form.website.trim())) errors.website = "Enter a valid web address";
-  if (form.instagram.trim() && !INSTAGRAM.test(form.instagram.trim())) errors.instagram = "Enter a valid Instagram handle";
-  if (!form.hours.trim()) errors.hours = "Enter your opening hours";
   return errors;
 }
 

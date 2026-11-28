@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Eye, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, type ReactNode } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
   DataTable,
@@ -14,59 +15,59 @@ import {
   type Column,
   type MenuItem,
 } from "@/components/ui";
-import {
-  eur,
-  isOpen,
-  milesFor,
-  reservations,
-  type Reservation,
-  type ReservationStatus,
-} from "../data/reservations";
+import { confirmReservation, rejectReservation } from "../actions";
+import type { ReservationTab } from "../api";
+import { eur, type RejectInput, type Reservation, type ReservationStatus } from "../types";
 import { DecisionDialogs, type DecisionState } from "./decision-dialogs";
 import { ReservationStatusPill } from "./reservation-status";
 
-type Tab = "awaiting" | "Confirmed" | "Rejected" | "Cancelled";
-
-const TABS: { key: Tab; label: string; matches: (s: ReservationStatus) => boolean }[] = [
-  { key: "awaiting", label: "Awaiting you", matches: isOpen },
-  { key: "Confirmed", label: "Confirmed", matches: (s) => s === "Confirmed" },
-  { key: "Rejected", label: "Rejected", matches: (s) => s === "Rejected" },
-  { key: "Cancelled", label: "Cancelled", matches: (s) => s === "Cancelled" },
+const TABS: { key: ReservationTab; label: string }[] = [
+  { key: "awaiting", label: "Awaiting you" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "rejected", label: "Rejected" },
+  { key: "cancelled", label: "Cancelled" },
 ];
 
 const ALL_SERVICES = "All services";
-const SERVICES = [ALL_SERVICES, ...Array.from(new Set(reservations.map((r) => r.service))).sort()];
-const PAGE_SIZE = 7;
 
 const milesLabel = (r: Reservation) => {
   if (r.status === "Rejected") return "None";
-  const miles = milesFor(r.value);
+  const miles = r.miles;
   return r.status === "Cancelled" ? `−${miles}` : String(miles);
 };
 
-export function ReservationList() {
+type ReservationListProps = {
+  /** The current server page for `tab`. */
+  reservations: Reservation[];
+  tab: ReservationTab;
+  /** Count per tab, from the backend. */
+  counts: Record<ReservationTab, number>;
+  pager?: ReactNode;
+};
+
+export function ReservationList({ reservations, tab, counts, pager }: ReservationListProps) {
+  const router = useRouter();
+  const services = useMemo(() => [ALL_SERVICES, ...Array.from(new Set(reservations.map((r) => r.service))).sort()], [reservations]);
   const { search } = useGlobalSearch();
   const [statuses, setStatuses] = useState<Record<string, ReservationStatus>>({});
-  const [tab, setTab] = useState<Tab>("awaiting");
   const [service, setService] = useState(ALL_SERVICES);
-  const [page, setPage] = useState(1);
   const [decision, setDecision] = useState<DecisionState | null>(null);
   const { toast, show } = useToast();
 
-  const rows = useMemo(() => reservations.map((r) => ({ ...r, status: statuses[r.id] ?? r.status })), [statuses]);
-  const active = TABS.find((t) => t.key === tab) ?? TABS[0];
+  const rows = useMemo(() => reservations.map((r) => ({ ...r, status: statuses[r.id] ?? r.status })), [reservations, statuses]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter(
       (r) =>
-        active.matches(r.status) &&
         (service === ALL_SERVICES || r.service === service) &&
         (!q || `${r.id} ${r.agency} ${r.service} ${r.flight}`.toLowerCase().includes(q)),
     );
-  }, [rows, active, service, search]);
+  }, [rows, service, search]);
 
-  const resolve = (r: Reservation, status: ReservationStatus, message: string) => {
+  const resolve = async (r: Reservation, status: ReservationStatus, message: string, call: () => ReturnType<typeof confirmReservation>) => {
+    const result = await call();
+    if (!result.ok) return show(result.error);
     setStatuses((s) => ({ ...s, [r.id]: status }));
     setDecision(null);
     show(message);
@@ -100,24 +101,14 @@ export function ReservationList() {
         <PillTabs
           label="Reservation status"
           value={tab}
-          onChange={(key) => {
-            setTab(key as Tab);
-            setPage(1);
-          }}
-          tabs={TABS.map((t) => ({
-            key: t.key,
-            label: t.label,
-            count: rows.filter((r) => t.matches(r.status)).length,
-          }))}
+          onChange={(key) => router.push(key === "awaiting" ? "/vendor/reservations" : `/vendor/reservations?tab=${key}`)}
+          tabs={TABS.map((t) => ({ key: t.key, label: t.label, count: counts[t.key] }))}
         />
         <FilterMenu
           heading="Service"
-          options={SERVICES}
+          options={services}
           value={service}
-          onChange={(value) => {
-            setService(value);
-            setPage(1);
-          }}
+          onChange={setService}
         />
       </div>
 
@@ -127,15 +118,19 @@ export function ReservationList() {
         rowKey={(r) => r.id}
         empty={tab === "awaiting" ? "Nothing is waiting on you" : "No reservations here"}
         actions={(r) => <RowActions viewHref={`/vendor/reservations/${r.id}`} viewLabel={`View ${r.id}`} items={menuFor(r)} menuLabel={`Actions for ${r.id}`} />}
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
         noun="reservations"
       />
+      {pager}
 
       <DecisionDialogs
         decision={decision}
         onClose={() => setDecision(null)}
-        onConfirm={(r) => resolve(r, "Confirmed", `${r.id} confirmed and ${milesFor(r.value)} miles released.`)}
-        onReject={(r) => resolve(r, "Rejected", `${r.id} rejected. The agent has been told why.`)}
+        onConfirm={(r, note) =>
+          resolve(r, "Confirmed", `${r.id} confirmed and ${r.miles} miles released.`, () => confirmReservation(r.claimId, note))
+        }
+        onReject={(r, input: RejectInput) =>
+          resolve(r, "Rejected", `${r.id} rejected. The agent has been told why.`, () => rejectReservation(r.claimId, input))
+        }
       />
       {toast}
     </PageBody>

@@ -1,25 +1,15 @@
-import { Plus } from "lucide-react";
-import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
-import { LinkButton, PageBody } from "@/components/ui";
+import { PageBody } from "@/components/ui";
+import { listTemplates } from "@/features/admin/notifications/api";
 import { TemplateList } from "@/features/admin/notifications/components/template-list";
 
-export default function TemplatesPage() {
+export default async function TemplatesPage() {
+  const { rows, total } = await listTemplates();
   return (
     <>
-      <PageMeta
-        title="Notifications"
-        subtitle="Reusable wording for the messages that go out automatically"
-        actions={
-          <Can permission="notifications.write">
-            <LinkButton href="/notifications/compose">
-            <Plus size={16} /> <span className="hidden sm:inline">New template</span>
-          </LinkButton>
-          </Can>
-        }
-      />
+      <PageMeta title="Notifications" subtitle="The wording of messages that go out automatically" />
       <PageBody>
-        <TemplateList />
+        <TemplateList rows={rows} total={total} />
       </PageBody>
     </>
   );

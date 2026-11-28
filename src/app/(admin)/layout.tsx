@@ -2,13 +2,17 @@ import { Suspense } from "react";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 import { AdminShell } from "@/features/admin/admin-shell";
 import { AdminRoleProvider } from "@/features/auth/can";
-import { getAdminRole } from "@/features/auth/server-session";
+import { getSession } from "@/features/auth/session";
+import { DEFAULT_ADMIN_ROLE } from "@/features/auth/permissions";
 
 async function RoleScope({ children }: { children: React.ReactNode }) {
-  const role = await getAdminRole();
+  const session = await getSession();
+  const role = session?.adminRole ?? DEFAULT_ADMIN_ROLE;
+  const name = session?.name ?? "";
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   return (
     <AdminRoleProvider role={role}>
-      <AdminShell>{children}</AdminShell>
+      <AdminShell person={name ? { name, initials } : undefined}>{children}</AdminShell>
     </AdminRoleProvider>
   );
 }

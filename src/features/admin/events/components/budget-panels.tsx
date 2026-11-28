@@ -13,7 +13,7 @@ type SponsorBudgetProps = {
 
 export function SponsorBudget({ sponsor, budget, charged, milesAwarded, awardsMade, totalAgents }: SponsorBudgetProps) {
   const left = budget - charged;
-  const pct = Math.min(100, Math.round((charged / budget) * 100));
+  const pct = budget > 0 ? Math.min(100, Math.round((charged / budget) * 100)) : 0;
   const stats = [
     [`Charged to ${sponsor}`, euro(charged)],
     ["Miles awarded", milesAwarded.toLocaleString("en-GB")],
@@ -44,9 +44,9 @@ export function SponsorBudget({ sponsor, budget, charged, milesAwarded, awardsMa
   );
 }
 
-export function AwardRules({ sponsor }: { sponsor: string }) {
+export function AwardRules({ sponsor, award }: { sponsor: string; award: string }) {
   const rules = [
-    ["100 to 1,000 miles", "In steps of 100, set per award"],
+    [award, "Set per award within the event range"],
     ["One award per agent", "A second award is blocked, not added"],
     ["Charged on award", `${sponsor} owes €0.10 per mile`],
   ];

@@ -1,9 +1,10 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Card, CardHeader } from "@/components/ui";
-import { eur, milesFor, type Reservation } from "@/features/vendor/reservations/data/reservations";
+import { eur } from "@/features/vendor/reservations/types";
+import type { WaitingItem } from "../api";
 
-function WaitingRow({ reservation: r }: { reservation: Reservation }) {
+function WaitingRow({ item: r }: { item: WaitingItem }) {
   return (
     <Link
       href={`/vendor/reservations/${r.id}`}
@@ -14,16 +15,16 @@ function WaitingRow({ reservation: r }: { reservation: Reservation }) {
           {r.agency} · {r.id}
         </p>
         <p className="truncate text-[14px] leading-5 text-ink-tertiary">
-          {r.flight} · {r.registered} · {eur(r.value)}
+          {r.title} · {r.since} · {eur(r.value)}
         </p>
       </div>
-      <span className="shrink-0 text-[14px] font-medium text-ink">{milesFor(r.value)} miles</span>
+      <span className="shrink-0 text-[14px] font-medium text-ink">{r.miles} miles</span>
       <ChevronRight size={18} className="shrink-0 text-ink-tertiary" />
     </Link>
   );
 }
 
-export function WaitingList({ reservations }: { reservations: Reservation[] }) {
+export function WaitingList({ items }: { items: WaitingItem[] }) {
   return (
     <Card>
       <CardHeader
@@ -35,10 +36,10 @@ export function WaitingList({ reservations }: { reservations: Reservation[] }) {
           </Link>
         }
       />
-      {reservations.length ? (
+      {items.length ? (
         <div className="border-t border-hairline">
-          {reservations.map((r) => (
-            <WaitingRow key={r.id} reservation={r} />
+          {items.map((r) => (
+            <WaitingRow key={r.id} item={r} />
           ))}
         </div>
       ) : (

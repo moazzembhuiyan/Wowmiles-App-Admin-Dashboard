@@ -43,11 +43,10 @@ export function CheckInResult({ event, agent, miles, claimId, budgetLeft, onNext
           </div>
           <Panel title="Award record" subtitle="Kept for reconciliation">
             <div className="-mt-1">
-              <DetailRow label="Claim ID" sub="Unique — a repeat scan returns this same award" value={claimId} />
+              <DetailRow label="Registration" sub="A repeat scan returns this same award" value={claimId} />
               <DetailRow label="Agent" sub={agent.agency} value={agent.name} />
-              <DetailRow label="Awarded by" sub="Emirates stand staff" value="Farah Saeed" />
-              <DetailRow label="Event" sub="Funded by Emirates" value={event.name} />
-              <DetailRow label="Budget left" sub="After this award" value={eur(budgetLeft)} />
+              <DetailRow label="Event" value={event.name} />
+              <DetailRow label="Budget left" sub="After this award" value={Number.isFinite(budgetLeft) ? eur(budgetLeft) : "Unlimited"} />
             </div>
           </Panel>
         </div>

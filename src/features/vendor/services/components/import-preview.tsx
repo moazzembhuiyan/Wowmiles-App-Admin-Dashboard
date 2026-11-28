@@ -7,13 +7,12 @@ import type { ImportRow, RowOutcome } from "../data/import-sheet";
 const PAGE_SIZE = 6;
 const OUTCOME: Record<RowOutcome, { label: string; tone: PillTone }> = {
   new: { label: "New", tone: "success" },
-  update: { label: "Updates existing", tone: "info" },
   fix: { label: "Needs a fix", tone: "warning" },
 };
 
 function describe(row: ImportRow) {
   const name = row.name || "Unnamed service";
-  const detail = row.issue ?? [row.type, row.destinations].join(" · ");
+  const detail = row.issue ?? row.type;
   return { name, sub: [row.code || "No code", detail].join(" · ") };
 }
 

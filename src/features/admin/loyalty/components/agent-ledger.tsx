@@ -5,21 +5,16 @@ import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Callout, Card, CardHeader, PageBody, StatCard, useToast } from "@/components/ui";
 import { BackLink } from "@/components/ui/back-link";
-import { pointsToNextTier } from "@/features/admin/agencies/data/consultant";
-import { fmt, fmtSigned, getLedger, type LedgerEntry, type LoyaltyAgent } from "@/features/admin/loyalty/data/loyalty";
+import { adjustBalance } from "@/features/admin/loyalty/actions";
+import { fmt, fmtSigned, pointsToNextTier, type LedgerEntry, type LoyaltyAgent } from "@/features/admin/loyalty/types";
 import { AdjustmentDialog } from "./adjustment-dialog";
 
-export function AgentLedger({ agent: initial }: { agent: LoyaltyAgent }) {
-  const [agent, setAgent] = useState(initial);
-  const [entries, setEntries] = useState<LedgerEntry[]>(() => getLedger(initial));
+export function AgentLedger({ agent, entries }: { agent: LoyaltyAgent; entries: LedgerEntry[] }) {
   const [open, setOpen] = useState(false);
   const { toast, show } = useToast();
 
   const next = pointsToNextTier(agent.statusPoints);
-  const spent = Math.max(0, agent.statusPoints - agent.available);
-  const bookings = Math.round(agent.statusPoints * 0.54);
-  const academy = Math.round(agent.statusPoints * 0.29);
-  const events = agent.statusPoints - bookings - academy;
+  const spent = agent.lifetimeRedeemed;
 
   return (
     <PageBody>
@@ -34,12 +29,12 @@ export function AgentLedger({ agent: initial }: { agent: LoyaltyAgent }) {
         <StatCard
           label="Pending"
           value={fmt(agent.pending)}
-          sub={agent.pending > 0 ? "1 booking awaiting approval" : "Nothing awaiting approval"}
+          sub={agent.pending > 0 ? "Released after the pending period" : "Nothing pending"}
         />
         <StatCard
           label="Lifetime earned"
-          value={fmt(agent.statusPoints)}
-          sub={`Bookings ${fmt(bookings)} · academy ${fmt(academy)} · events ${fmt(events)}`}
+          value={fmt(agent.lifetimeEarned)}
+          sub={`Redeemed ${fmt(agent.lifetimeRedeemed)}`}
         />
         <StatCard label="Status points" value={fmt(agent.statusPoints)} sub={next ? `${fmt(next.gap)} to ${next.tier}` : "Top tier reached"} />
       </div>
@@ -84,12 +79,9 @@ export function AgentLedger({ agent: initial }: { agent: LoyaltyAgent }) {
       <AdjustmentDialog
         agent={open ? agent : null}
         onClose={() => setOpen(false)}
-        onApply={(a, delta, reason, note) => {
-          setAgent({ ...a, available: a.available + delta });
-          setEntries((list) => [
-            { id: `m${list.length}`, date: "Today", title: "Manual adjustment", detail: `${reason} · ${note}`, amount: delta },
-            ...list,
-          ]);
+        onApply={async (a, delta, reason, note, key) => {
+          const res = await adjustBalance(a.id, delta, reason, note, key);
+          if (!res.ok) return show(res.error);
           setOpen(false);
           show(`${fmtSigned(delta)} miles applied to ${a.name}.`);
         }}

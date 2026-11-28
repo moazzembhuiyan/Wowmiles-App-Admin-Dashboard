@@ -1,10 +1,13 @@
 import { Plus } from "lucide-react";
 import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
-import { LinkButton, PageBody } from "@/components/ui";
+import { LinkButton, PageBody, ServerPager } from "@/components/ui";
+import { readPaging, type SearchParams } from "@/lib/paging";
+import { listEvents } from "@/features/admin/events/api";
 import { EventsList } from "@/features/admin/events/components/events-list";
 
-export default function EventsPage() {
+export default async function EventsPage({ searchParams }: { searchParams: SearchParams }) {
+  const { rows, kpis, page } = await listEvents(await readPaging(searchParams));
   return (
     <>
       <PageMeta
@@ -13,13 +16,14 @@ export default function EventsPage() {
         actions={
           <Can permission="events.write">
             <LinkButton href="/events/new">
-            <Plus size={16} /> <span className="hidden sm:inline">New event</span>
-          </LinkButton>
+              <Plus size={16} /> <span className="hidden sm:inline">New event</span>
+            </LinkButton>
           </Can>
         }
       />
       <PageBody>
-        <EventsList />
+        <EventsList rows={rows} kpis={kpis} />
+        <ServerPager info={page} noun="events" />
       </PageBody>
     </>
   );

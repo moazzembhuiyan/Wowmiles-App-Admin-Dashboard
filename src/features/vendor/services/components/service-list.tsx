@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Eye, PauseCircle, PencilLine, PlayCircle } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Eye, PauseCircle, PencilLine, PlayCircle, Send, Trash2 } from "lucide-react";
 import {
   DataTable,
   FilterMenu,
@@ -19,14 +20,14 @@ import {
   STATUS_TONE,
   TYPE_FILTERS,
   formatRate,
-  services as seed,
   type Service,
   type ServiceStatus,
 } from "../data/services";
+import { deleteService, pauseService, resumeService, submitService } from "../actions";
 import { PauseServiceDialog } from "./pause-service-dialog";
 
 const PAGE_SIZE = 6;
-const STATUS_TABS: ServiceStatus[] = ["Live", "Pending review", "Paused"];
+const STATUS_TABS: ServiceStatus[] = ["Live", "Pending review", "Paused", "Draft"];
 
 const columns: Column<Service>[] = [
   {
@@ -37,14 +38,14 @@ const columns: Column<Service>[] = [
   { header: "Type", cell: (s) => s.type, className: "text-ink-tertiary" },
   { header: "Destinations", cell: (s) => s.destinations, className: "whitespace-nowrap text-ink-tertiary" },
   { header: "Commission", cell: (s) => formatRate(s.rate), className: "whitespace-nowrap text-ink-tertiary" },
-  { header: "Reservations", cell: (s) => s.reservations, className: "text-[16px] font-semibold" },
   { header: "Status", cell: (s) => <Pill tone={STATUS_TONE[s.status]}>{s.status}</Pill> },
 ];
 
-export function ServiceList() {
+export function ServiceList({ services: rows }: { services: Service[] }) {
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
-  const [rows, setRows] = useState<Service[]>(seed);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const [status, setStatus] = useState("All");
   const [type, setType] = useState<string>(TYPE_FILTERS[0]);
   const [page, setPage] = useState(1);
@@ -68,10 +69,14 @@ export function ServiceList() {
     );
   }, [rows, status, type, search]);
 
-  const changeStatus = (service: Service, next: ServiceStatus, message: string) => {
-    setRows((r) => r.map((s) => (s.id === service.id ? { ...s, status: next } : s)));
-    show(message);
-  };
+  const act = (call: () => Promise<{ ok: boolean; error?: string }>, message: string) =>
+    startTransition(async () => {
+      const result = await call();
+      if (result.ok) {
+        show(message);
+        router.refresh();
+      } else show(result.error ?? "Something went wrong");
+    });
 
   function menuFor(s: Service): MenuItem[] {
     const items: MenuItem[] = [
@@ -80,7 +85,13 @@ export function ServiceList() {
     ];
     if (s.status === "Live") items.push({ label: "Pause service", icon: PauseCircle, danger: true, onClick: () => setPausing(s) });
     if (s.status === "Paused") {
-      items.push({ label: "Resume service", icon: PlayCircle, onClick: () => changeStatus(s, "Live", `${s.name} is live again`) });
+      items.push({ label: "Resume service", icon: PlayCircle, onClick: () => act(() => resumeService(s.id), `${s.name} is live again`) });
+    }
+    if (s.status === "Draft") {
+      items.push({ label: "Submit for review", icon: Send, onClick: () => act(() => submitService(s.id), `${s.name} sent for review`) });
+    }
+    if (s.status === "Draft" || s.status === "Paused") {
+      items.push({ label: "Delete service", icon: Trash2, danger: true, onClick: () => act(() => deleteService(s.id), `${s.name} deleted`) });
     }
     return items;
   }
@@ -114,7 +125,7 @@ export function ServiceList() {
         onCancel={() => setPausing(null)}
         onConfirm={(s) => {
           setPausing(null);
-          changeStatus(s, "Paused", `${s.name} paused`);
+          act(() => pauseService(s.id), `${s.name} paused`);
         }}
       />
       {toast}

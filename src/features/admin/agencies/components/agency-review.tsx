@@ -1,18 +1,18 @@
 "use client";
 
 import { Writable } from "@/features/auth/can";
-import { AlertCircle, Check, CheckCircle2, Clock, Eye, Upload, XCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Eye, Upload, XCircle } from "lucide-react";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Card, CardHeader, Eyebrow, PageBody, useToast } from "@/components/ui";
-import { agencyBucket, agencyChecks, type Agency, type AgencyStatus } from "@/features/admin/agencies/data/agency";
+import { agencyBucket, agencyChecks, type Agency, type AgencyStatus } from "@/features/admin/agencies/agency-types";
+import { approveAgency, rejectAgency, requestAgencyDocument } from "@/features/admin/agencies/actions";
 import { AgencyDecisionDialog, type DecisionKind } from "./agency-decision-dialog";
 import { BackLink } from "@/components/ui/back-link";
 
 const decisionOutcome: Record<DecisionKind, { status: AgencyStatus; message: (a: Agency) => string }> = {
   reject: { status: "Rejected", message: (a) => `${a.name} rejected.` },
   document: { status: "Document unclear", message: (a) => `Document request sent to ${a.contactName}.` },
-  suspend: { status: "Suspended", message: (a) => `${a.name} suspended.` },
 };
 
 export function AgencyReview({ agency }: { agency: Agency }) {
@@ -26,16 +26,21 @@ export function AgencyReview({ agency }: { agency: Agency }) {
       ? `Awaiting verification · submitted ${agency.submitted}`
       : `${status} · submitted ${agency.submitted}`;
 
-  const approve = () => {
-    setStatus("Active");
-    show(`${agency.name} approved. ${agency.agents} agent accounts activated.`);
+  const apply = async (next: AgencyStatus, message: string, call: () => Promise<{ ok: boolean; error?: string }>) => {
+    const res = await call();
+    if (!res.ok) return show(res.error ?? "Could not save this change.");
+    setStatus(next);
+    show(message);
   };
 
-  const decide = (kind: DecisionKind) => {
+  const approve = () => apply("Active", `${agency.name} approved. ${agency.agents} agent accounts activated.`, () => approveAgency(agency.id));
+
+  const decide = (kind: DecisionKind, note: string) => {
     const outcome = decisionOutcome[kind];
-    setStatus(outcome.status);
-    show(outcome.message(agency));
     setDialog(null);
+    void apply(outcome.status, outcome.message(agency), () =>
+      kind === "reject" ? rejectAgency(agency.id, note) : requestAgencyDocument(agency.id, note),
+    );
   };
 
   return (
@@ -45,7 +50,7 @@ export function AgencyReview({ agency }: { agency: Agency }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
-          <DocumentCard agency={agency} onDownload={() => show("Download started.")} />
+          <DocumentCard agency={agency} />
           <SubmittedDetails agency={agency} />
         </div>
 
@@ -86,12 +91,12 @@ export function AgencyReview({ agency }: { agency: Agency }) {
                 </p>
                 <Writable>
                 {status === "Active" ? (
-                  <Button onClick={() => setDialog("suspend")}>
-                    <Clock size={16} /> Suspend agency
+                  <Button className="border-error text-error-ink hover:bg-error-subtle" onClick={() => setDialog("reject")}>
+                    <XCircle size={16} /> Reject agency
                   </Button>
                 ) : (
                   <Button variant="primary" onClick={approve}>
-                    <Check size={16} /> {status === "Suspended" ? "Reinstate agency" : "Approve agency"}
+                    <Check size={16} /> Approve agency
                   </Button>
                 )}
                 </Writable>
@@ -107,15 +112,17 @@ export function AgencyReview({ agency }: { agency: Agency }) {
   );
 }
 
-function DocumentCard({ agency, onDownload }: { agency: Agency; onDownload: () => void }) {
+function DocumentCard({ agency }: { agency: Agency }) {
   return (
     <Card>
       <CardHeader
         title={agency.document.title}
         action={
-          <button type="button" onClick={onDownload} className="flex items-center gap-2 text-[15px] font-medium text-brand hover:underline">
-            <Upload size={16} /> Download
-          </button>
+          agency.document.url ? (
+            <a href={agency.document.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[15px] font-medium text-brand hover:underline">
+              <Upload size={16} /> Download
+            </a>
+          ) : null
         }
       />
       <div className="mx-5 mb-5 flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl bg-surface-alt px-4 py-10 text-center">

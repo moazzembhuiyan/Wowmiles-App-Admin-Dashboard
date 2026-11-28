@@ -1,6 +1,6 @@
 import { Button, LinkButton, Overlay } from "@/components/ui";
 import { Writable } from "@/features/auth/can";
-import type { Announcement } from "@/features/admin/notifications/data/notifications";
+import type { Announcement } from "@/features/admin/notifications/types";
 
 export function AnnouncementDetails({ announcement: a, onClose }: { announcement: Announcement; onClose: () => void }) {
   const facts = [

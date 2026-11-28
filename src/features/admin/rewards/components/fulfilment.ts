@@ -1,5 +1,5 @@
 import type { PillTone } from "@/components/ui";
-import type { FulfilmentStatus } from "@/features/admin/rewards/data/rewards";
+import type { FulfilmentStatus } from "@/features/admin/rewards/types";
 
 export const fulfilmentTone: Record<FulfilmentStatus, PillTone> = {
   "To fulfil": "error",

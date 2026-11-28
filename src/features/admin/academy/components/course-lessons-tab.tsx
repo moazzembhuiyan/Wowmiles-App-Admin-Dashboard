@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Callout, Field, FormCard, Input, SelectField } from "@/components/ui";
 import { NumberedPanel, NumberedRow, reorderItems, TabLayout } from "@/features/admin/academy/components/editor-parts";
-import type { Lesson } from "@/features/admin/academy/data/academy";
+import type { Lesson } from "@/features/admin/academy/types";
 
 const KINDS: Lesson["kind"][] = ["Video", "Slides", "Webinar recording"];
 const DEFAULT_MINUTES = "5";

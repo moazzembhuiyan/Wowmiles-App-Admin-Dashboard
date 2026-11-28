@@ -4,8 +4,7 @@ import { Handshake, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { DataTable, FilterMenu, PillTabs, PrimaryCell, RowActions, useToast, type Column } from "@/components/ui";
-import { formatEuro } from "@/features/vendor/commissions/data/numbers";
-import { agencies, agencyCountries, agencyTier, type Agency, type AgencyActivity } from "../data/agencies";
+import { agencyTier, eur, type Agency, type AgencyActivity } from "../types";
 import { ActivityPill } from "./activity-pill";
 import { IntroduceDialog } from "./introduce-dialog";
 
@@ -18,24 +17,24 @@ const TAB_LABELS: { key: Tab; label: string }[] = [
   { key: "Never sold", label: "Never sold" },
 ];
 
-const TABS = TAB_LABELS.map((t) => ({
-  ...t,
-  count: t.key === "all" ? agencies.length : agencies.filter((a) => a.activity === t.key).length,
-}));
-
 const muted = (text: string) => <span className="text-ink-tertiary">{text}</span>;
 
 const columns: Column<Agency>[] = [
   { header: "Agency", cell: (a) => <PrimaryCell title={a.name} sub={agencyTier(a)} href={`/vendor/network/${a.id}`} /> },
   { header: "Country", cell: (a) => muted(a.country) },
   { header: "Reservations", cell: (a) => muted(String(a.reservations)) },
-  { header: "Tracked value", cell: (a) => muted(a.value ? formatEuro(a.value) : "—") },
+  { header: "Tracked value", cell: (a) => muted(a.value ? eur(a.value) : "—") },
   { header: "Last booking", cell: (a) => muted(a.lastBooking) },
   { header: "Activity", cell: (a) => <ActivityPill activity={a.activity} /> },
 ];
 
 /** Agencies in the vendor's network, filterable by activity and country. */
-export function NetworkList() {
+export function NetworkList({ agencies }: { agencies: Agency[] }) {
+  const agencyCountries = useMemo(() => ["All countries", ...Array.from(new Set(agencies.map((a) => a.country))).sort()], [agencies]);
+  const tabs = TAB_LABELS.map((t) => ({
+    ...t,
+    count: t.key === "all" ? agencies.length : agencies.filter((a) => a.activity === t.key).length,
+  }));
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
   const [tab, setTab] = useState<Tab>("all");
@@ -49,16 +48,16 @@ export function NetworkList() {
       (a) =>
         (tab === "all" || a.activity === tab) &&
         (country === agencyCountries[0] || a.country === country) &&
-        (!q || `${a.name} ${a.country} ${a.city}`.toLowerCase().includes(q)),
+        (!q || `${a.name} ${a.country}`.toLowerCase().includes(q)),
     );
-  }, [search, tab, country]);
+  }, [agencies, agencyCountries, search, tab, country]);
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PillTabs
           label="Agency activity"
-          tabs={TABS}
+          tabs={tabs}
           value={tab}
           onChange={(key) => {
             setTab(key as Tab);

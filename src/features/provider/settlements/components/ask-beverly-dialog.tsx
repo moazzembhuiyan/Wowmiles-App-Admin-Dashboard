@@ -2,20 +2,23 @@
 
 import { useState } from "react";
 import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
+import type { ActionResult } from "@/features/vendor/action";
+import { useSubmit } from "../../use-submit";
 
 const MIN_LENGTH = 10;
 
-type Props = { onClose: () => void; onSend: () => void };
+type Props = { onClose: () => void; onSend: (message: string) => Promise<ActionResult> };
 
 /** Free-text question to Beverly about the agreement; validated before sending. */
 export function AskBeverlyDialog({ onClose, onSend }: Props) {
   const [message, setMessage] = useState("");
   const [touched, setTouched] = useState(false);
+  const { pending, error: failure, submit: send } = useSubmit();
   const error = message.trim().length < MIN_LENGTH ? "Tell Beverly a little more (at least 10 characters)" : "";
 
-  const submit = () => {
+  const submit = async () => {
     setTouched(true);
-    if (!error) onSend();
+    if (!error) await send(() => onSend(message.trim()));
   };
 
   return (
@@ -36,11 +39,12 @@ export function AskBeverlyDialog({ onClose, onSend }: Props) {
           />
         </Field>
       </div>
+      {failure && <p className="mt-3 text-[14px] text-error">{failure}</p>}
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} onClick={submit}>
           Send question
         </Button>
       </ModalActions>

@@ -1,11 +1,10 @@
 "use client";
 
-import { CircleX, Clock, Eye, Settings } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Clock, Eye } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useSyncedState } from "@/lib/use-synced-state";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
-  ConfirmModal,
   DataTable,
   DetailsModal,
   Pill,
@@ -15,14 +14,14 @@ import {
   type Column,
   type PillTone,
 } from "@/components/ui";
-import { providers as seed, type Provider, type ProviderStatus } from "@/features/admin/experiences/data/experiences";
+import type { Provider, ProviderStatus } from "@/features/admin/experiences/types";
+import { setProviderPaused } from "@/features/admin/experiences/actions";
 import { ProviderOverview } from "./provider-overview";
 
 const PAGE_SIZE = 5;
 
 const statusTone: Record<ProviderStatus, PillTone> = {
   Active: "success",
-  "Photos missing": "warning",
   Onboarding: "neutral",
   Paused: "error",
 };
@@ -36,13 +35,11 @@ const columns: Column<Provider>[] = [
   { header: "Status", cell: (p) => <Pill tone={statusTone[p.status]}>{p.status}</Pill> },
 ];
 
-export function ProviderList() {
-  const router = useRouter();
+export function ProviderList({ providers }: { providers: Provider[] }) {
   const { search } = useGlobalSearch();
-  const [items, setItems] = useState<Provider[]>(seed);
+  const [items, setItems] = useSyncedState<Provider[]>(providers);
   const [page, setPage] = useState(1);
   const [viewing, setViewing] = useState<Provider | null>(null);
-  const [removing, setRemoving] = useState<Provider | null>(null);
   const { toast, show } = useToast();
 
   const filtered = useMemo(() => {
@@ -50,21 +47,17 @@ export function ProviderList() {
     return q ? items.filter((p) => `${p.name} ${p.region} ${p.model}`.toLowerCase().includes(q)) : items;
   }, [items, search]);
 
-  const togglePause = (p: Provider) => {
+  const togglePause = async (p: Provider) => {
     const paused = p.status === "Paused";
+    const res = await setProviderPaused(p.id, !paused);
+    if (!res.ok) return show(res.error);
     setItems((list) => list.map((x) => (x.id === p.id ? { ...x, status: paused ? "Active" : "Paused" } : x)));
-    show(paused ? `${p.name} listings resumed.` : `${p.name} listings paused.`);
-  };
-
-  const confirmRemove = (p: Provider) => {
-    setItems((list) => list.filter((x) => x.id !== p.id));
-    show(`${p.name} removed.`);
-    setRemoving(null);
+    show(paused ? `${p.name} resumed.` : `${p.name} paused. They cannot sign in until resumed.`);
   };
 
   return (
     <>
-      <ProviderOverview />
+      <ProviderOverview providers={items} />
 
       <DataTable
         columns={columns}
@@ -80,13 +73,11 @@ export function ProviderList() {
             menuLabel={`More actions for ${p.name}`}
             items={[
               { label: "View provider", icon: Eye, onClick: () => setViewing(p) },
-              { label: "Edit model", icon: Settings, onClick: () => router.push("/experiences/new") },
               {
-                label: p.status === "Paused" ? "Resume listings" : "Pause listings",
+                label: p.status === "Paused" ? "Resume provider" : "Pause provider",
                 icon: Clock,
                 onClick: () => togglePause(p),
               },
-              { label: "Remove provider", icon: CircleX, danger: true, onClick: () => setRemoving(p) },
             ]}
           />
         )}
@@ -104,16 +95,6 @@ export function ProviderList() {
             { label: "Settlement due", value: viewing.settlement },
             { label: "Status", value: viewing.status },
           ]}
-        />
-      )}
-      {removing && (
-        <ConfirmModal
-          title="Remove provider"
-          danger
-          confirmLabel="Remove provider"
-          body={`${removing.name} and its ${removing.listings} listings will no longer be visible to agents. Pending settlements stay payable.`}
-          onCancel={() => setRemoving(null)}
-          onConfirm={() => confirmRemove(removing)}
         />
       )}
       {toast}

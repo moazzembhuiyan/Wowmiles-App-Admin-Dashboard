@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { DataTable, FilterMenu, PillTabs, PrimaryCell, RowActions, useToast, type Column } from "@/components/ui";
 import { formatEuro, formatNumber } from "../data/numbers";
-import { statements, statementYears, type Statement } from "../data/statements";
+import { statementYears, type Statement } from "../data/statements";
 import { StatementStatusPill } from "./statement-status-pill";
 
 type Tab = "all" | "open" | "paid" | "disputed";
@@ -16,8 +16,6 @@ const TAB_RULES: { key: Tab; label: string; match: (s: Statement) => boolean }[]
   { key: "paid", label: "Paid", match: (s) => s.status === "paid" },
   { key: "disputed", label: "Disputed", match: (s) => s.status === "query" },
 ];
-
-const TABS = TAB_RULES.map(({ key, label, match }) => ({ key, label, count: statements.filter(match).length }));
 
 const columns: Column<Statement>[] = [
   {
@@ -38,11 +36,13 @@ const columns: Column<Statement>[] = [
 ];
 
 /** Monthly commission statements with status tabs, year filter, search and paging. */
-export function CommissionsList() {
+export function CommissionsList({ statements }: { statements: Statement[] }) {
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
   const [tab, setTab] = useState<Tab>("all");
-  const [year, setYear] = useState(statementYears[0]);
+  const years = useMemo(() => statementYears(statements), [statements]);
+  const tabs = TAB_RULES.map(({ key, label, match }) => ({ key, label, count: statements.filter(match).length }));
+  const [year, setYear] = useState(years[0]);
   const [page, setPage] = useState(1);
 
   const rows = useMemo(() => {
@@ -51,17 +51,17 @@ export function CommissionsList() {
     return statements.filter(
       (s) =>
         rule?.match(s) &&
-        (year === statementYears[0] || s.period.endsWith(year)) &&
+        (year === years[0] || s.period.endsWith(year)) &&
         (!q || `${s.period} ${s.reference}`.toLowerCase().includes(q)),
     );
-  }, [search, tab, year]);
+  }, [statements, search, tab, year, years]);
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PillTabs
           label="Statement status"
-          tabs={TABS}
+          tabs={tabs}
           value={tab}
           onChange={(key) => {
             setTab(key as Tab);
@@ -70,7 +70,7 @@ export function CommissionsList() {
         />
         <FilterMenu
           heading="Year"
-          options={statementYears}
+          options={years}
           value={year}
           onChange={(value) => {
             setYear(value);

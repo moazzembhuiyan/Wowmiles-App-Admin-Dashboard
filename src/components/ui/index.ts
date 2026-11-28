@@ -14,6 +14,7 @@ export { Modal, ModalActions, ModalTitle } from "./modal";
 export { Overlay } from "./overlay";
 export { PageBody, PageSection } from "./page-body";
 export { Pagination, PaginationBar, paginate } from "./pagination";
+export { ServerPager } from "./server-pager";
 export { Pill, type PillTone } from "./pill";
 export { MenuFilterContext, RowActions, RowMenu, type MenuItem } from "./row-menu";
 export { Select } from "./select";

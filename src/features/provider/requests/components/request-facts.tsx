@@ -7,7 +7,7 @@ export function AskedForCard({ request: r }: { request: ProviderRequest }) {
     <Card>
       <CardHeader title="What the agent asked for" subtitle="Supplied when they redeemed" />
       <DetailRow inset label="Preferred date" sub={r.secondChoice && `Second choice: ${r.secondChoice}`} value={r.date} />
-      <DetailRow inset label="Guests" sub="Names on the booking" value={r.guests.join(", ")} />
+      <DetailRow inset label="Guests" sub="Names on the booking" value={r.guests.length ? r.guests.join(", ") : `${r.guestCount} guest${r.guestCount === 1 ? "" : "s"}`} />
       <DetailRow inset label="Pick-up" sub={r.pickup} value="Address supplied" />
       <DetailRow inset label="Notes" value={r.notes ?? "None"} />
     </Card>
@@ -31,8 +31,7 @@ export function SettlementCard({ request: r }: { request: ProviderRequest }) {
   return (
     <Card>
       <CardHeader title="Settlement" />
-      <DetailRow inset label="Your rate" sub="Commission agreement" value={formatEuro(r.rate)} />
-      <DetailRow inset label="Paid" sub="With the November run" value="30 Nov 2026" />
+      <DetailRow inset label="Your rate" sub="Commission agreement" value={r.rate ? formatEuro(r.rate) : "Not set yet"} />
       <DetailRow inset label="Agent sees" sub="Never your rate" value={`${r.miles.toLocaleString("en")} miles`} />
     </Card>
   );

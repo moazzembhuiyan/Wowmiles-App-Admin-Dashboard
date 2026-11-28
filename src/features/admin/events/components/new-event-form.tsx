@@ -1,6 +1,6 @@
 "use client";
 
-import { usePending } from "@/lib/use-pending";
+import { createEvent } from "@/features/admin/events/actions";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { XCircle } from "lucide-react";
@@ -61,7 +61,9 @@ export function NewEventForm() {
   const router = useRouter();
   const [form, setForm] = useState<EventForm>(INITIAL_FORM);
   const [errors, setErrors] = useState<Errors>({});
-  const [created, setCreated] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   const set = (key: keyof EventForm, value: string) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -72,13 +74,26 @@ export function NewEventForm() {
   const rounded = Math.min(1000, Math.max(100, Math.round(milesNum / 100) * 100));
   const needsRounding = Number.isFinite(milesNum) && form.miles !== "" && milesNum !== rounded;
 
-  const { pending, run } = usePending();
-  const submit = () => {
+  const submit = async () => {
     const next = validate(form);
     setErrors(next);
+    setServerError("");
     if (Object.keys(next).length) return;
     if (needsRounding) set("miles", String(rounded));
-    run(() => setCreated(true));
+    setPending(true);
+    const res = await createEvent({
+      name: form.name.trim(),
+      type: form.type,
+      venue: form.venue.trim(),
+      starts: form.starts,
+      ends: form.ends,
+      sponsor: form.sponsor,
+      miles: rounded,
+      budgetEur: Number(form.budget) || 0,
+    });
+    setPending(false);
+    if (res.ok) setCreated(res.data);
+    else setServerError(res.error);
   };
 
   const errorCount = Object.values(errors).filter(Boolean).length;
@@ -86,6 +101,12 @@ export function NewEventForm() {
   return (
     <>
       <PageBody className="!pb-6">
+        {serverError && (
+          <div role="alert" className="flex items-center gap-2 rounded-xl bg-error-subtle px-4 py-3.5 text-[14px] text-error-ink">
+            <XCircle size={16} className="shrink-0" />
+            {serverError}
+          </div>
+        )}
         {errorCount > 0 && (
           <div role="alert" className="flex items-center gap-2 rounded-xl bg-error-subtle px-4 py-3.5 text-[14px] text-error-ink">
             <XCircle size={16} className="shrink-0" />
@@ -174,12 +195,12 @@ export function NewEventForm() {
         </Button>
       </FormActionBar>
 
-      {created && (
+      {created !== null && (
         <SuccessModal
           title="Event created"
           body={`${form.name} is in the calendar${form.starts ? ` (${formatDate(form.starts)})` : ""}. Agents can register now, and miles are credited once you confirm attendance.`}
           secondary="View event"
-          onSecondary={() => router.push("/events/wtm-london")}
+          onSecondary={() => router.push(`/events/${created}`)}
           onDone={() => router.push("/events")}
         />
       )}

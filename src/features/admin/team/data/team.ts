@@ -7,19 +7,12 @@ export type TeamMember = {
   email: string;
   role: RoleName;
   lastActive: string;
-  approvals: number;
+  /** Not provided by the backend yet. */
+  approvals: number | null;
   status: TeamStatus;
 };
 
 export const roleNames: RoleName[] = ["Administrator", "Operations", "Finance", "Read only"];
-
-export const initialTeam: TeamMember[] = [
-  { id: "1", name: "Amira Nasser", email: "amira@beverlygroup.com", role: "Administrator", lastActive: "2 minutes ago", approvals: 128, status: "Active" },
-  { id: "2", name: "Marco Bellini", email: "marco@beverlygroup.com", role: "Operations", lastActive: "1 hour ago", approvals: 94, status: "Active" },
-  { id: "3", name: "Sara Haddad", email: "sara@beverlygroup.com", role: "Finance", lastActive: "Yesterday", approvals: 0, status: "Active" },
-  { id: "4", name: "Tomas Lind", email: "tomas@beverlygroup.com", role: "Operations", lastActive: "3 days ago", approvals: 41, status: "Active" },
-  { id: "5", name: "Nadia Rahman", email: "nadia@beverlygroup.com", role: "Read only", lastActive: "2 weeks ago", approvals: 0, status: "Suspended" },
-];
 
 export type Access = "Full access" | "View only" | "No access";
 
@@ -40,25 +33,4 @@ export const areas: Area[] = [
   { name: "Audit log", hint: "Read-only by design" },
 ];
 
-const F: Access = "Full access";
-const V: Access = "View only";
-const N: Access = "No access";
-
-export const rolePermissions: Record<RoleName, { blurb: string; access: Access[] }> = {
-  Administrator: {
-    blurb: "One person has this role",
-    access: [F, F, F, F, F, F, F, F, F, F, F, V],
-  },
-  Operations: {
-    blurb: "Two people have this role",
-    access: [F, V, F, V, F, N, F, V, V, N, V, V],
-  },
-  Finance: {
-    blurb: "One person has this role",
-    access: [V, F, V, V, V, F, V, F, F, N, V, V],
-  },
-  "Read only": {
-    blurb: "One person has this role",
-    access: [V, V, V, V, V, N, V, V, V, N, V, V],
-  },
-};
+export type RolePermissions = Record<RoleName, { blurb: string; access: Access[] }>;

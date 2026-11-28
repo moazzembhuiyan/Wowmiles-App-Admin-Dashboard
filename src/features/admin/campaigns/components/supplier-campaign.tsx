@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, useToast } from "@/components/ui";
-import type { SupplierCampaign } from "@/features/admin/campaigns/data/campaigns";
+import { messageSupplier, pauseCampaign, resumeCampaign } from "@/features/admin/campaigns/actions";
+import type { SupplierCampaign } from "@/features/admin/campaigns/types";
 import { MessageSupplierModal } from "./message-supplier-modal";
 
 export function SupplierCampaignView({ campaign: c }: { campaign: SupplierCampaign }) {
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(c.paused);
   const [pausing, setPausing] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const { toast, show } = useToast();
@@ -18,9 +19,23 @@ export function SupplierCampaignView({ campaign: c }: { campaign: SupplierCampai
       <FormFrame
         actions={
           <>
-            <Button size="lg" disabled={paused} onClick={() => setPausing(true)}>
-              {paused ? "Paused" : "Pause campaign"}
-            </Button>
+            {paused ? (
+              <Button
+                size="lg"
+                onClick={async () => {
+                  const res = await resumeCampaign(c.id);
+                  if (!res.ok) return show(res.error);
+                  setPaused(false);
+                  show("Campaign resumed.");
+                }}
+              >
+                Resume campaign
+              </Button>
+            ) : (
+              <Button size="lg" onClick={() => setPausing(true)}>
+                Pause campaign
+              </Button>
+            )}
             <Button size="lg" variant="primary" onClick={() => setMessaging(true)}>
               Message the supplier
             </Button>
@@ -71,9 +86,11 @@ export function SupplierCampaignView({ campaign: c }: { campaign: SupplierCampai
           confirmLabel="Pause campaign"
           body={`${campaignName} stays hidden from agents until ${c.vendor} resumes it.`}
           onCancel={() => setPausing(false)}
-          onConfirm={() => {
-            setPaused(true);
+          onConfirm={async () => {
+            const res = await pauseCampaign(c.id, "Paused by an administrator");
             setPausing(false);
+            if (!res.ok) return show(res.error);
+            setPaused(true);
             show("Campaign paused.");
           }}
         />
@@ -84,7 +101,9 @@ export function SupplierCampaignView({ campaign: c }: { campaign: SupplierCampai
           vendor={c.vendor}
           initialMessage={`Hi, your ${campaignName} campaign has no budget set, so agents cannot see it yet. Please set an amount in the vendor portal.`}
           onClose={() => setMessaging(false)}
-          onSend={() => {
+          onSend={async (body) => {
+            const res = await messageSupplier(c.id, body);
+            if (!res.ok) return show(res.error);
             setMessaging(false);
             show(`Message sent to ${c.vendor}.`);
           }}

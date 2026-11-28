@@ -1,21 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Archive, Copy, Pencil, Trash2, Users } from "lucide-react";
 import { ConfirmModal, DataTable, Pill, PrimaryCell, RowActions, useToast, type PillTone } from "@/components/ui";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { ALL_FILTER, AcademyToolbar } from "@/features/admin/academy/components/academy-nav";
-import { courses as seed, type Course, type CourseStatus } from "@/features/admin/academy/data/academy";
+import { archiveCourse, deleteCourse, duplicateCourse } from "@/features/admin/academy/actions";
+import type { AcademyCounts, Course, CourseStatus } from "@/features/admin/academy/types";
 
-const PAGE_SIZE = 6;
 const STATUSES: CourseStatus[] = ["Published", "Draft", "Archived"];
 const statusTone: Record<CourseStatus, PillTone> = { Published: "success", Draft: "neutral", Archived: "neutral" };
 
-export function CoursesList() {
+export function CoursesList({ rows, counts }: { rows: Course[]; counts: AcademyCounts }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const { search } = useGlobalSearch();
-  const [rows, setRows] = useState<Course[]>(seed);
-  const [status, setStatus] = useState(ALL_FILTER);
-  const [page, setPage] = useState(1);
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const status = STATUSES.find((s) => s === params.get("status")) ?? ALL_FILTER;
   const [deleting, setDeleting] = useState<Course | null>(null);
   const { toast, show } = useToast();
 
@@ -23,52 +26,42 @@ export function CoursesList() {
     const q = search.trim().toLowerCase();
     return rows.filter(
       (r) =>
-        (status === ALL_FILTER || r.status === status) &&
         (!q || [r.title, r.partner, r.category].some((v) => v.toLowerCase().includes(q))),
     );
-  }, [rows, search, status]);
+  }, [rows, search]);
 
-  const duplicate = (source: Course) => {
-    setRows((prev) => {
-      const i = prev.findIndex((p) => p.id === source.id);
-      const copy: Course = {
-        ...source,
-        id: `${source.id}-copy-${Date.now()}`,
-        title: `${source.title} (copy)`,
-        status: "Draft",
-        completions: null,
-      };
-      return [...prev.slice(0, i + 1), copy, ...prev.slice(i + 1)];
+  const act = (call: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) =>
+    startTransition(async () => {
+      const res = await call();
+      show(res.ok ? done : res.error);
+      if (res.ok) router.refresh();
     });
-    show("Course duplicated as a draft");
-  };
 
-  const archive = (id: string) => {
-    setRows((prev) => prev.map((p) => (p.id === id ? { ...p, status: "Archived" } : p)));
-    show("Course archived");
-  };
-
+  const duplicate = (source: Course) => act(() => duplicateCourse(source.id, `${source.title} (copy)`), "Course duplicated as a draft");
+  const archive = (id: string) => act(() => archiveCourse(id), "Course archived");
   const remove = (course: Course) => {
-    setRows((prev) => prev.filter((p) => p.id !== course.id));
     setDeleting(null);
-    show("Course deleted");
+    act(() => deleteCourse(course.id), "Course deleted");
   };
 
   return (
     <>
       <AcademyToolbar
+        counts={counts}
         options={STATUSES}
         value={status}
         onChange={(v) => {
-          setStatus(v);
-          setPage(1);
+          const next = new URLSearchParams(params.toString());
+          next.delete("page");
+          if (v === ALL_FILTER) next.delete("status");
+          else next.set("status", v);
+          const qs = next.toString();
+          router.push(qs ? `${pathname}?${qs}` : pathname);
         }}
       />
       <DataTable
         rows={filtered}
         rowKey={(r) => r.id}
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
-        noun="courses"
         empty="No courses match your search"
         columns={[
           { header: "Course", width: "32%", cell: (r) => <PrimaryCell title={r.title} sub={r.partner} /> },

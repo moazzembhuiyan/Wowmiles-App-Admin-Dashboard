@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, Eyebrow, Field, Input, Overlay, Textarea } from "@/components/ui";
 import type { CommissionCategory } from "@/features/admin/finance/data/finance";
@@ -30,25 +30,26 @@ export function OverrideDialog({
 }: {
   row: CommissionCategory;
   onClose: () => void;
-  onSave: (rate: string) => void;
+  /** Resolves to an error message, or nothing on success. */
+  onSave: (rate: string, reason: string) => Promise<string | void>;
 }) {
   const [rate, setRate] = useState("0.75");
-  const [from, setFrom] = useState("2026-12-01");
-  const [reason, setReason] = useState("Renegotiated 2027 volume agreement");
+  const [reason, setReason] = useState("");
   const [error, setError] = useState<{ field: "rate" | "reason"; message: string } | null>(null);
   const parsed = parseFloat(rate);
   const valid = !Number.isNaN(parsed) && parsed > 0 && parsed <= 10;
 
-  const submit = () => {
+  const submit = async () => {
     if (!valid) return setError({ field: "rate", message: "Enter a rate between 0 and 10%" });
-    if (!reason.trim()) return setError({ field: "reason", message: "Add a reason for the audit log" });
-    onSave(`${parsed}%`);
+    if (reason.trim().length < 3) return setError({ field: "reason", message: "Add a reason for the audit log" });
+    const failure = await onSave(`${parsed}%`, reason.trim());
+    if (failure) setError({ field: "reason", message: failure });
   };
 
   return (
     <Overlay
-      title={`Override the rate for ${row.sampleVendor}`}
-      subtitle={`${row.category} · category default is ${row.rate}`}
+      title={`Default rate for ${row.category}`}
+      subtitle={`Currently ${row.rate} · applies to bookings submitted from now`}
       onClose={onClose}
       footer={
         <>
@@ -56,14 +57,14 @@ export function OverrideDialog({
             Cancel
           </Button>
           <Button className="flex-1" variant="primary" onClick={submit}>
-            Save override
+            Save rate
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Override rate" error={error?.field === "rate" ? error.message : undefined}>
+        <div className="grid gap-4">
+          <Field label="Default rate" error={error?.field === "rate" ? error.message : undefined}>
             <div className="relative">
               <Input
                 size="lg"
@@ -77,12 +78,6 @@ export function OverrideDialog({
                 className="pr-8"
               />
               <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-tertiary">%</span>
-            </div>
-          </Field>
-          <Field label="Applies from">
-            <div className="relative">
-              <CalendarDays size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-tertiary" />
-              <Input size="lg" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="pl-10" />
             </div>
           </Field>
         </div>

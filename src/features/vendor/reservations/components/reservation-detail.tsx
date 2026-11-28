@@ -5,16 +5,8 @@ import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Callout, PageBody, StatCard, useToast } from "@/components/ui";
 import { BackLink } from "@/components/ui/back-link";
-import {
-  COMMISSION_RATE,
-  commissionFor,
-  eur,
-  eurCents,
-  isOpen,
-  milesFor,
-  type Reservation,
-  type ReservationStatus,
-} from "../data/reservations";
+import { confirmReservation, rejectReservation } from "../actions";
+import { eur, eurCents, isOpen, type Reservation, type ReservationStatus } from "../types";
 import { AgencyCard, PaymentCard, RegisteredCard } from "./detail-cards";
 import { DecisionDialogs, type DecisionState } from "./decision-dialogs";
 import { ReservationStatusPill } from "./reservation-status";
@@ -32,10 +24,12 @@ export function ReservationDetail({ reservation }: { reservation: Reservation })
   const [decision, setDecision] = useState<DecisionState | null>(null);
   const { toast, show } = useToast();
   const r = { ...reservation, status };
-  const miles = milesFor(r.value);
-  const commission = eurCents(commissionFor(r.value));
+  const miles = r.miles;
+  const commission = eurCents(r.commission);
 
-  const resolve = (next: ReservationStatus, message: string) => {
+  const resolve = async (next: ReservationStatus, message: string, call: () => ReturnType<typeof confirmReservation>) => {
+    const result = await call();
+    if (!result.ok) return show(result.error);
     setStatus(next);
     setDecision(null);
     show(message);
@@ -43,7 +37,7 @@ export function ReservationDetail({ reservation }: { reservation: Reservation })
 
   return (
     <>
-      <PageMeta title={r.id} subtitle={`${r.agency} · registered ${r.registered} 2026 · ${SUBTITLE[status]}`} />
+      <PageMeta title={r.id} subtitle={`${r.agency} · registered ${r.registered} · ${SUBTITLE[status]}`} />
       <PageBody className="gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <BackLink href="/vendor/reservations">All reservations</BackLink>
@@ -52,9 +46,9 @@ export function ReservationDetail({ reservation }: { reservation: Reservation })
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Booking value" value={eur(r.value)} sub="As registered by the agent" />
-          <StatCard label="Your commission" value={commission} sub={`At ${COMMISSION_RATE * 100}%`} />
+          <StatCard label="Your commission" value={commission} sub={`At ${r.ratePct}%`} />
           <StatCard label="Miles to release" value={miles} sub={`To ${r.agent} at ${r.agency}`} />
-          <StatCard label="Verify by" value="9 Nov" sub="5 days left" tone={isOpen(status) ? "warning" : "default"} />
+          <StatCard label="Verify by" value={r.verifyBy || "-"} sub={r.daysLeft == null ? "Already decided" : r.daysLeft < 0 ? "Overdue" : `${r.daysLeft} days left`} tone={isOpen(status) ? "warning" : "default"} />
         </div>
 
         <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -89,8 +83,8 @@ export function ReservationDetail({ reservation }: { reservation: Reservation })
       <DecisionDialogs
         decision={decision}
         onClose={() => setDecision(null)}
-        onConfirm={() => resolve("Confirmed", `${r.id} confirmed and ${miles} miles released.`)}
-        onReject={() => resolve("Rejected", `${r.id} rejected. The agent has been told why.`)}
+        onConfirm={(_, note) => resolve("Confirmed", `${r.id} confirmed and ${miles} miles released.`, () => confirmReservation(r.claimId, note))}
+        onReject={(_, input) => resolve("Rejected", `${r.id} rejected. The agent has been told why.`, () => rejectReservation(r.claimId, input))}
       />
       {toast}
     </>

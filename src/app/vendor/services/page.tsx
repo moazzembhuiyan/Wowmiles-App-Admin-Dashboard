@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Plus, Upload } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { LinkButton } from "@/components/ui";
+import { listServices } from "@/features/vendor/services/api";
 import { ServiceList } from "@/features/vendor/services/components/service-list";
 
 export const metadata: Metadata = { title: "Services" };
 
-export default function ServicesPage() {
+export default async function ServicesPage() {
+  const services = await listServices();
   return (
     <>
       <PageMeta
@@ -25,7 +27,7 @@ export default function ServicesPage() {
           </>
         }
       />
-      <ServiceList />
+      <ServiceList services={services} />
     </>
   );
 }

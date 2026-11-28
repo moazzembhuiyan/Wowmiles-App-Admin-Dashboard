@@ -1,5 +1,5 @@
 import { Building2, Gift, Globe, Plane, Star, Wallet, type LucideIcon } from "lucide-react";
-import type { RewardIcon } from "@/features/admin/rewards/data/rewards";
+import type { RewardIcon } from "@/features/admin/rewards/types";
 
 const icons: Record<RewardIcon, { Icon: LucideIcon; gradient: string }> = {
   globe: { Icon: Globe, gradient: "from-brand to-[#7480e6]" },

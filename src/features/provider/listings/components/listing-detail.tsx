@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ConfirmModal, FormFrame, LinkButton, useToast } from "@/components/ui";
-import type { Listing, ListingDraft, ListingStatus } from "../data/listings";
+import { Button, Callout, ConfirmModal, FormFrame, LinkButton, useToast } from "@/components/ui";
+import { parseDuration, type Listing, type ListingDraft } from "../data/listings";
+import { pauseListing, resumeListing, saveListing, submitListing } from "../actions";
 import { ListingConditionsCard } from "./listing-conditions-card";
 import { ListingContentCard, type DraftErrors } from "./listing-content-card";
 import { ListingPricePanel } from "./listing-price-panel";
@@ -17,7 +18,8 @@ const draftOf = (l: Listing): ListingDraft => ({
   included: l.included,
   notIncluded: l.notIncluded,
   cancellationHours: l.cancellationHours,
-  needFromAgent: l.needFromAgent,
+  requiredInfo: l.requiredInfo,
+  proposedMiles: l.proposedMiles,
 });
 
 function validate(draft: ListingDraft): DraftErrors {
@@ -25,6 +27,7 @@ function validate(draft: ListingDraft): DraftErrors {
   if (!draft.title.trim()) errors.title = "Give the listing a title.";
   if (!draft.location.trim()) errors.location = "Say where it takes place.";
   if (!draft.duration.trim()) errors.duration = "Add how long it lasts.";
+  else if (parseDuration(draft.duration) === null) errors.duration = "Use a number and a unit, like 3 hours or 90 minutes.";
   return errors;
 }
 
@@ -32,7 +35,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
   const [saved, setSaved] = useState<ListingDraft>(() => draftOf(listing));
   const [draft, setDraft] = useState<ListingDraft>(saved);
   const [errors, setErrors] = useState<DraftErrors>({});
-  const [status, setStatus] = useState<ListingStatus>(listing.status);
+  const [pending, setPending] = useState(false);
   const [confirmingPause, setConfirmingPause] = useState(false);
   const { toast, show } = useToast();
 
@@ -43,24 +46,31 @@ export function ListingDetail({ listing }: { listing: Listing }) {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const save = () => {
+  const act = async (call: () => Promise<{ ok: true } | { ok: false; error: string }>, success: string) => {
+    setPending(true);
+    const result = await call();
+    setPending(false);
+    show(result.ok ? success : result.error);
+    return result.ok;
+  };
+
+  const save = async () => {
     const found = validate(draft);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    setSaved(draft);
-    show("Listing saved");
+    if (await act(() => saveListing(listing.id, draft), "Listing saved")) setSaved(draft);
   };
 
-  const pause = () => {
-    setStatus("Paused");
+  const send = () => act(() => submitListing(listing.id), "Listing sent for review");
+
+  const pause = async () => {
     setConfirmingPause(false);
-    show("Listing paused. Agents can no longer redeem it.");
+    await act(() => pauseListing(listing.id), "Listing paused. Agents can no longer redeem it.");
   };
 
-  const resume = () => {
-    setStatus("Live");
-    show("Listing is live again");
-  };
+  const resume = () => act(() => resumeListing(listing.id), "Listing is live again");
+
+  const status = listing.status;
 
   return (
     <FormFrame
@@ -69,12 +79,17 @@ export function ListingDetail({ listing }: { listing: Listing }) {
           <span className="mr-auto hidden items-center gap-2 text-[14px] text-ink-tertiary sm:flex">
             Status <ListingStatusPill status={status} />
           </span>
-          {status === "Live" && <Button onClick={() => setConfirmingPause(true)}>Pause listing</Button>}
-          {status === "Paused" && <Button onClick={resume}>Resume listing</Button>}
+          {listing.canPause && <Button onClick={() => setConfirmingPause(true)}>Pause listing</Button>}
+          {listing.canResume && <Button onClick={resume}>Resume listing</Button>}
           <LinkButton variant="secondary" href={`/provider/listings/${listing.id}/availability`}>
             Manage availability
           </LinkButton>
-          <Button variant="primary" disabled={!dirty} onClick={save}>
+          {listing.editable && (
+            <Button disabled={dirty || pending} onClick={send}>
+              Send for review
+            </Button>
+          )}
+          <Button variant="primary" disabled={!dirty || !listing.editable} pending={pending} onClick={save}>
             Save changes
           </Button>
         </>
@@ -82,8 +97,18 @@ export function ListingDetail({ listing }: { listing: Listing }) {
     >
       <div className="flex flex-col gap-5 lg:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {!listing.editable && (
+            <Callout tone="info" title="Editing is locked">
+              Listings can only be edited while they are a draft or after Beverly sends them back. Ask Beverly to reopen this one.
+            </Callout>
+          )}
+          {listing.reviewNote && (
+            <Callout tone="warning" title="Note from Beverly">
+              {listing.reviewNote}
+            </Callout>
+          )}
           <ListingContentCard draft={draft} errors={errors} onChange={change} />
-          <ListingConditionsCard draft={draft} onChange={change} />
+          <ListingConditionsCard draft={draft} onChange={change} canAskInfo={listing.confirmation === "You confirm"} />
         </div>
         <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[340px]">
           <ListingPricePanel listing={listing} />

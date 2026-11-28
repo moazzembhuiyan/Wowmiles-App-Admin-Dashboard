@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
+import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
 import { DialogStack, DialogText } from "@/components/ui/dialog-parts";
-import { usePending } from "@/lib/use-pending";
-import type { Appeal } from "@/features/admin/bookings/data/booking";
+import type { Appeal } from "@/features/admin/bookings/types";
 
-/** Asks both sides for more proof and sets the date the answer is due. */
+/** Asks the agent for more proof. The decision clock pauses until they answer. */
 export function EvidenceRequestModal({
   appeal: a,
   onCancel,
@@ -14,20 +13,19 @@ export function EvidenceRequestModal({
 }: {
   appeal: Appeal;
   onCancel: () => void;
-  onSend: (dueDate: string) => void;
+  onSend: (question: string) => Promise<void>;
 }) {
   const [message, setMessage] = useState("");
-  const [due, setDue] = useState("");
-  const [errors, setErrors] = useState<{ message?: string; due?: string }>({});
-  const { pending, run } = usePending();
+  const [errors, setErrors] = useState<{ message?: string }>({});
+  const [pending, setPending] = useState(false);
 
-  const submit = () => {
-    const next = {
-      message: message.trim() ? undefined : "Say what proof you need.",
-      due: due ? undefined : "Choose a due date.",
-    };
+  const submit = async () => {
+    const next = { message: message.trim() ? undefined : "Say what proof you need." };
     setErrors(next);
-    if (!next.message && !next.due) run(() => onSend(due));
+    if (next.message) return;
+    setPending(true);
+    await onSend(message.trim());
+    setPending(false);
   };
 
   return (
@@ -35,13 +33,10 @@ export function EvidenceRequestModal({
       <DialogStack>
         <ModalTitle>Ask for more evidence</ModalTitle>
         <DialogText>
-          {a.agent} and {a.supplier} both get this request. The appeal stays open until they reply.
+          {a.agent} gets this request. The decision clock pauses until they reply.
         </DialogText>
         <Field label="What do you need?" error={errors.message}>
           <Textarea rows={3} value={message} invalid={!!errors.message} onChange={(e) => setMessage(e.target.value)} />
-        </Field>
-        <Field label="Reply due by" error={errors.due}>
-          <Input type="date" value={due} invalid={!!errors.due} onChange={(e) => setDue(e.target.value)} />
         </Field>
       </DialogStack>
       <ModalActions>

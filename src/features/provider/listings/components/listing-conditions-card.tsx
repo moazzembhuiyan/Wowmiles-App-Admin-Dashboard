@@ -1,16 +1,19 @@
 import { Card, CardHeader, Input, Select, SettingRow } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import { formatNotice, noticeOptions } from "../data/availability";
-import type { ListingDraft } from "../data/listings";
+import { REQUIRED_INFO_LABELS, type ListingDraft, type RequiredInfo } from "../data/listings";
 
 type Props = {
   draft: ListingDraft;
+  /** Booking details can only be requested on listings the provider confirms. */
+  canAskInfo?: boolean;
   onChange: <K extends keyof ListingDraft>(key: K, value: ListingDraft[K]) => void;
 };
 
 const textControl = "sm:w-72";
 
 /** "Conditions": what the agent is shown before they redeem. */
-export function ListingConditionsCard({ draft, onChange }: Props) {
+export function ListingConditionsCard({ draft, onChange, canAskInfo = true }: Props) {
   const cancellationOptions = noticeOptions.includes(draft.cancellationHours)
     ? noticeOptions
     : [...noticeOptions, draft.cancellationHours].sort((a, b) => a - b);
@@ -39,12 +42,37 @@ export function ListingConditionsCard({ draft, onChange }: Props) {
             ))}
           </Select>
         </SettingRow>
-        <SettingRow title="What you need from the agent">
+        <SettingRow title="What you need from the agent" hint={canAskInfo ? undefined : "Only for listings you confirm"}>
+          <div role="group" aria-label="Details the agent must send" className="flex flex-wrap gap-1.5 sm:justify-end">
+            {(Object.keys(REQUIRED_INFO_LABELS) as (keyof RequiredInfo)[]).map((key) => {
+              const on = draft.requiredInfo[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!canAskInfo}
+                  onClick={() => onChange("requiredInfo", { ...draft.requiredInfo, [key]: !on })}
+                  className={cn(
+                    "h-9 rounded-lg border px-2.5 text-[13px] font-semibold transition-colors disabled:opacity-50",
+                    on ? "border-brand bg-brand text-white" : "border-hairline bg-surface text-ink-tertiary hover:bg-surface-alt",
+                  )}
+                >
+                  {REQUIRED_INFO_LABELS[key]}
+                </button>
+              );
+            })}
+          </div>
+        </SettingRow>
+        <SettingRow title="Suggested miles price" hint="Optional. Beverly sets the final price">
           <Input
-            aria-label="What you need from the agent"
-            className={textControl}
-            value={draft.needFromAgent}
-            onChange={(e) => onChange("needFromAgent", e.target.value)}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            aria-label="Suggested miles price"
+            className="sm:w-40"
+            value={draft.proposedMiles ?? ""}
+            onChange={(e) => onChange("proposedMiles", e.target.value === "" ? null : Number(e.target.value))}
           />
         </SettingRow>
       </div>

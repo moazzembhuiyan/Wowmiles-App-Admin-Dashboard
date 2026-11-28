@@ -9,10 +9,20 @@ import { validateUpload } from "@/lib/validate-upload";
 export function LogoCard({ form, onChange }: Pick<CompanyCardProps, "form" | "onChange">) {
   const [error, setError] = useState<string | undefined>();
 
-  const select = (file: File) => {
+  const select = async (file: File) => {
     const problem = validateUpload(file, LOGO_RULES);
     setError(problem);
-    if (!problem) onChange("logo", { name: file.name, size: file.size });
+    if (problem) return;
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const res = await fetch("/vendor/profile/upload?kind=logo", { method: "POST", body });
+      const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) setError(json?.error ?? "The upload failed. Try again.");
+      else onChange("logo", { name: file.name, size: file.size, url: json.url });
+    } catch {
+      setError("The upload failed. Try again.");
+    }
   };
 
   return (

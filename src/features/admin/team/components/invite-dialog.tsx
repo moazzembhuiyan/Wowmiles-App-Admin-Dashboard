@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import type { ActionResult } from "@/features/admin/team/actions";
 import { CheckCircle2, Info, Plus } from "lucide-react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle, SelectField } from "@/components/ui";
 import { roleNames, type RoleName } from "@/features/admin/team/data/team";
 
 type Props = {
   onClose: () => void;
-  onInvite: (name: string, email: string, role: RoleName) => void;
+  onInvite: (name: string, email: string, role: RoleName, idempotencyKey: string) => Promise<ActionResult>;
 };
 
 /** Invite form that turns into a confirmation once sent. Mount it only while open. */
@@ -17,15 +18,23 @@ export function InviteDialog({ onClose, onInvite }: Props) {
   const [role, setRole] = useState<RoleName>("Operations");
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
   const [sent, setSent] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState("");
+  // One key per dialog: a retry of the same invite is not created twice.
+  const [key] = useState(() => crypto.randomUUID());
 
-  function submit() {
+  async function submit() {
     const next: typeof errors = {};
     if (!name.trim()) next.name = "Enter their full name";
     if (!/^\S+@\S+\.\S+$/.test(email)) next.email = "Enter a valid work email";
     setErrors(next);
     if (Object.keys(next).length) return;
-    onInvite(name.trim(), email.trim(), role);
-    setSent(true);
+    setPending(true);
+    setFailure("");
+    const result = await onInvite(name.trim(), email.trim(), role, key);
+    setPending(false);
+    if (result.ok) setSent(true);
+    else setFailure(result.error);
   }
 
   if (sent) {
@@ -72,6 +81,11 @@ export function InviteDialog({ onClose, onInvite }: Props) {
           />
         </Field>
         <SelectField label="Role" value={role} options={roleNames} onChange={(e) => setRole(e.target.value as RoleName)} />
+        {failure && (
+          <p role="alert" className="rounded-xl bg-error-subtle px-4 py-3 text-[14px] leading-5 text-error-ink">
+            {failure}
+          </p>
+        )}
         <div className="flex items-start gap-2.5 rounded-xl bg-info-subtle px-3.5 py-3 text-[14px] leading-5 text-ink-tertiary">
           <Info size={16} className="mt-0.5 shrink-0 text-info" />
           Finance and Settings stay restricted to Administrators.
@@ -81,7 +95,7 @@ export function InviteDialog({ onClose, onInvite }: Props) {
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} onClick={submit}>
           Send invite
         </Button>
       </ModalActions>

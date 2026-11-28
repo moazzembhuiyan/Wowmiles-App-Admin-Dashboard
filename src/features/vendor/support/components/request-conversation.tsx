@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
+import { useSyncedState } from "@/lib/use-synced-state";
 import { PageMeta } from "@/components/layout/page-meta";
 import {
   Button,
@@ -16,7 +17,8 @@ import {
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
-import { seedThread, type Message, type RequestStatus, type SupportRequest } from "../data/support";
+import { closeRequest, reopenRequest, sendReply } from "../actions";
+import type { Message, RequestStatus, SupportRequest } from "../data/support";
 import { RequestStatusPill } from "./request-status";
 
 function MessageBubble({ message: m }: { message: Message }) {
@@ -41,10 +43,11 @@ function MessageBubble({ message: m }: { message: Message }) {
   );
 }
 
-export function RequestConversation({ request }: { request: SupportRequest }) {
+export function RequestConversation({ request, messages: initial }: { request: SupportRequest; messages: Message[] }) {
   const { toast, show } = useToast();
-  const [messages, setMessages] = useState<Message[]>(() => seedThread(request));
-  const [status, setStatus] = useState<RequestStatus>(request.status);
+  const [messages, setMessages] = useSyncedState<Message[]>(initial);
+  const [pending, startTransition] = useTransition();
+  const [status, setStatus] = useSyncedState<RequestStatus>(request.status);
   const [reply, setReply] = useState("");
   const [error, setError] = useState("");
   const [closing, setClosing] = useState(false);
@@ -55,23 +58,35 @@ export function RequestConversation({ request }: { request: SupportRequest }) {
   function send(e: FormEvent) {
     e.preventDefault();
     if (!reply.trim()) return setError("Write a reply before sending.");
-    setMessages((list) => [
-      ...list,
-      { id: `${request.id}-${list.length}`, who: "Farah Saeed", initials: "FS", when: "Just now", text: reply.trim(), mine: true },
-    ]);
-    setReply("");
-    setError("");
-    setStatus("Waiting on Beverly");
-    show("Reply sent.");
+    const text = reply.trim();
+    startTransition(async () => {
+      const res = await sendReply(request.id, text);
+      if (!res.ok) return setError(res.error);
+      setMessages((list) => [...list, { id: `${request.id}-${list.length}`, who: "You", initials: "ME", when: "Just now", text, mine: true }]);
+      setReply("");
+      setError("");
+      setStatus("Waiting on Beverly");
+      show("Reply sent.");
+    });
   }
 
   return (
     <form onSubmit={send} noValidate>
-      <PageMeta title={request.subject} subtitle={`${request.id} · ${request.about} · opened ${request.opened}`} />
+      <PageMeta title={request.subject} subtitle={`${request.reference} · ${request.about} · opened ${request.opened}`} />
       <FormFrame
         actions={
           closed ? (
-            <Button size="lg" onClick={() => setStatus("Open")}>
+            <Button
+              size="lg"
+              disabled={pending}
+              onClick={() =>
+                startTransition(async () => {
+                  const res = await reopenRequest(request.id);
+                  if (res.ok) setStatus("Open");
+                  else show(res.error);
+                })
+              }
+            >
               Reopen request
             </Button>
           ) : (
@@ -79,7 +94,7 @@ export function RequestConversation({ request }: { request: SupportRequest }) {
               <Button size="lg" onClick={() => setClosing(true)}>
                 Close request
               </Button>
-              <Button type="submit" variant="primary" size="lg">
+              <Button type="submit" variant="primary" size="lg" disabled={pending}>
                 Send reply
               </Button>
             </>
@@ -120,15 +135,14 @@ export function RequestConversation({ request }: { request: SupportRequest }) {
           <div className="flex flex-col gap-4">
             <Panel title="Request">
               <div className="-mt-1">
-                <DetailRow label="Reference" value={request.id} />
+                <DetailRow label="Reference" value={request.reference} />
                 <DetailRow label="About" value={request.about} />
-                <DetailRow label="Opened by" sub="Owner" value="Farah Saeed" />
-                <DetailRow label="Handled by" sub="Beverly Group" value="Amira Nasser" />
+                <DetailRow label="Handled by" sub="Beverly Group" value="Support team" />
                 <DetailRow label="Status" value={<RequestStatusPill status={status} />} />
               </div>
             </Panel>
-            <Callout tone="info" title="Linked to a statement">
-              Any agreed correction appears on your statement as a reversal line.
+            <Callout tone="info" title="How replies work">
+              Beverly answers here. Any agreed correction appears on your statement as a reversal line.
             </Callout>
           </div>
         </div>
@@ -141,9 +155,14 @@ export function RequestConversation({ request }: { request: SupportRequest }) {
           confirmLabel="Close request"
           onCancel={() => setClosing(false)}
           onConfirm={() => {
-            setStatus("Closed");
             setClosing(false);
-            show(`${request.id} closed.`);
+            startTransition(async () => {
+              const res = await closeRequest(request.id);
+              if (res.ok) {
+                setStatus("Closed");
+                show(`${request.reference} closed.`);
+              } else show(res.error);
+            });
           }}
         />
       )}

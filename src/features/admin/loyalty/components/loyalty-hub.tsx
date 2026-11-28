@@ -12,19 +12,13 @@ import {
   PillTabs,
   PrimaryCell,
   RowActions,
+  ServerPager,
   useToast,
   type Column,
 } from "@/components/ui";
-import {
-  adjustments,
-  fmt,
-  fmtSigned,
-  flagged,
-  loyaltyAgents,
-  type Adjustment,
-  type FlaggedItem,
-  type LoyaltyAgent,
-} from "@/features/admin/loyalty/data/loyalty";
+import type { PageInfo } from "@/lib/paging";
+import { adjustBalance } from "@/features/admin/loyalty/actions";
+import { fmt, fmtSigned, type Adjustment, type FlaggedItem, type LoyaltyAgent } from "@/features/admin/loyalty/types";
 import { AdjustmentDialog } from "./adjustment-dialog";
 
 export type LoyaltyView = "balances" | "negative" | "adjustments" | "flagged";
@@ -39,22 +33,28 @@ const subtitles: Record<LoyaltyView, string> = {
 const tierFilters = ["All tiers", "Silver", "Gold", "Platinum"];
 const raisedFilters = ["Any time", "Today", "Yesterday", "Earlier"];
 
-export function LoyaltyHub({ view }: { view: LoyaltyView }) {
-  const [agents, setAgents] = useState(loyaltyAgents);
-  const [log, setLog] = useState<Adjustment[]>(adjustments);
+type HubProps = {
+  view: LoyaltyView;
+  agents?: LoyaltyAgent[];
+  adjustments?: Adjustment[];
+  flagged?: FlaggedItem[];
+  /** Server paging for the current view; `page.total` is the true number of rows. */
+  page: PageInfo;
+  negativeCount?: number;
+};
+
+export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged = [], page, negativeCount = 0 }: HubProps) {
   const [tier, setTier] = useState(tierFilters[0]);
   const [raised, setRaised] = useState(raisedFilters[0]);
-  const [page, setPage] = useState(1);
   const [adjusting, setAdjusting] = useState<LoyaltyAgent | null>(null);
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
 
-  const negativeCount = agents.filter((a) => a.available < 0).length;
   const tabs = [
-    { key: "balances", label: "Balances", count: "1,284", href: "/loyalty" },
+    { key: "balances", label: "Balances", href: "/loyalty" },
     ...(view === "flagged" ? [] : [{ key: "negative", label: "Negative", count: negativeCount, href: "/loyalty/negative" }]),
-    { key: "adjustments", label: "Adjustments", count: log.length + 39, href: "/loyalty/adjustments" },
-    { key: "flagged", label: "Flagged", count: flagged.length, href: "/loyalty/flagged" },
+    { key: "adjustments", label: "Adjustments", count: view === "adjustments" ? page.total : undefined, href: "/loyalty/adjustments" },
+    { key: "flagged", label: "Flagged", count: view === "flagged" ? page.total : undefined, href: "/loyalty/flagged" },
   ];
 
   const q = search.trim().toLowerCase();
@@ -81,15 +81,12 @@ export function LoyaltyHub({ view }: { view: LoyaltyView }) {
           (raised === "Earlier" ? !["Today", "Yesterday"].includes(f.raised) : f.raised === raised);
         return okRaised && (!q || `${f.agent} ${f.why} ${f.booking}`.toLowerCase().includes(q));
       }),
-    [raised, q],
+    [flagged, raised, q],
   );
 
-  const apply = (agent: LoyaltyAgent, delta: number, reason: string) => {
-    setAgents((list) => list.map((a) => (a.id === agent.id ? { ...a, available: a.available + delta } : a)));
-    setLog((l) => [
-      { id: `n${l.length}`, date: "Today", agent: agent.name, agentId: agent.id, amount: delta, reason, by: "Amira Nasser" },
-      ...l,
-    ]);
+  const apply = async (agent: LoyaltyAgent, delta: number, reason: string, note: string, key: string) => {
+    const res = await adjustBalance(agent.id, delta, reason, note, key);
+    if (!res.ok) return show(res.error);
     setAdjusting(null);
     show(`${fmtSigned(delta)} miles applied to ${agent.name}.`);
   };
@@ -127,9 +124,9 @@ export function LoyaltyHub({ view }: { view: LoyaltyView }) {
 
   const filter =
     view === "flagged" ? (
-      <FilterMenu heading="Raised" options={raisedFilters} value={raised} onChange={(v) => { setRaised(v); setPage(1); }} />
+      <FilterMenu heading="Raised" options={raisedFilters} value={raised} onChange={setRaised} />
     ) : view === "adjustments" ? null : (
-      <FilterMenu heading="Tier" options={tierFilters} value={tier} onChange={(v) => { setTier(v); setPage(1); }} />
+      <FilterMenu heading="Tier" options={tierFilters} value={tier} onChange={setTier} />
     );
 
   return (
@@ -145,27 +142,21 @@ export function LoyaltyHub({ view }: { view: LoyaltyView }) {
           columns={flaggedColumns}
           rows={flaggedRows}
           rowKey={(f) => f.id}
-          paging={{ page, onChange: setPage }}
           empty="Nothing flagged right now."
-          summary={(shown, total) => `Showing ${shown} of ${total} flagged`}
         />
       ) : view === "adjustments" ? (
         <DataTable
           columns={adjustmentColumns}
           rows={adjustmentRows}
           rowKey={(a) => a.id}
-          paging={{ page, onChange: setPage }}
           empty="No adjustments match your search."
-          summary={(shown, total) => `Showing ${shown} of ${total + 39} adjustments`}
         />
       ) : (
         <DataTable
           columns={balanceColumns}
           rows={agentRows}
           rowKey={(a) => a.id}
-          paging={{ page, onChange: setPage }}
           empty="No agents match your filters."
-          summary={(shown, total) => (view === "negative" ? `Showing ${shown} of ${total} negative balances` : `Showing ${shown} of 1,284 agents${total < loyaltyAgents.length ? ` (${total} match)` : ""}`)}
           actions={(a) => (
             <RowActions
               viewHref={`/loyalty/${a.id}`}
@@ -179,6 +170,8 @@ export function LoyaltyHub({ view }: { view: LoyaltyView }) {
           )}
         />
       )}
+
+      <ServerPager info={page} noun={view === "flagged" ? "flagged wallets" : view === "adjustments" ? "adjustments" : view === "negative" ? "negative balances" : "agents"} />
 
       <AdjustmentDialog agent={adjusting} onClose={() => setAdjusting(null)} onApply={apply} />
       {toast}

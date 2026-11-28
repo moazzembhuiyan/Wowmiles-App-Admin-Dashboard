@@ -4,14 +4,9 @@ import { Writable } from "@/features/auth/can";
 import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
-import { Button, FilterMenu, PageBody, PaginationBar, PillTabs, paginate, useToast } from "@/components/ui";
-import {
-  appeals,
-  bookings,
-  milesFor,
-  type Booking,
-  type BookingStatus,
-} from "@/features/admin/bookings/data/booking";
+import { Button, FilterMenu, PageBody, PillTabs, useToast } from "@/components/ui";
+import { approveBookings, rejectBooking, requestCorrection } from "@/features/admin/bookings/actions";
+import { BOOKING_TABS, type Booking, type BookingStatus, type BookingTab } from "@/features/admin/bookings/types";
 import { WarningBanner } from "./booking-parts";
 import { BookingTable, type RowAction } from "./booking-table";
 import { DecisionDialogs, type DecisionDialogState } from "./decision-dialogs";
@@ -19,57 +14,47 @@ import { MobileSearch } from "./mobile-search";
 
 const STATUSES: BookingStatus[] = ["Overdue", "Awaiting supplier", "Confirmed"];
 const ALL_SUPPLIERS = "All suppliers";
-const PAGE_SIZE = 6;
-const SUPPLIER_OPTIONS = [ALL_SUPPLIERS, ...Array.from(new Set(bookings.map((b) => b.supplier))).sort()];
+const TAB_OF = Object.fromEntries(Object.entries(BOOKING_TABS).map(([k, v]) => [v, k])) as Record<BookingStatus, BookingTab>;
 
-/** A booking leaves the queue once it is sent back for correction or rejected. */
-type Override = BookingStatus | "removed";
+type Props = { tab: BookingTab; bookings: Booking[]; counts: Record<BookingStatus, number>; appeals: number };
 
-export function BookingList() {
+export function BookingList({ tab: tabKey, bookings, counts: totals, appeals }: Props) {
+  const SUPPLIER_OPTIONS = useMemo(
+    () => [ALL_SUPPLIERS, ...Array.from(new Set(bookings.map((b) => b.supplier))).sort()],
+    [bookings],
+  );
   const { search } = useGlobalSearch();
-  const [tab, setTab] = useState<BookingStatus>("Overdue");
-  const [overrides, setOverrides] = useState<Record<string, Override>>({});
+  const tab: BookingStatus = BOOKING_TABS[tabKey];
   const [selected, setSelected] = useState<string[]>([]);
-  const [page, setPage] = useState(1);
   const [supplier, setSupplier] = useState(ALL_SUPPLIERS);
   const [dialog, setDialog] = useState<DecisionDialogState | null>(null);
   const { toast, show } = useToast();
 
-  const rows = useMemo(
-    () =>
-      bookings
-        .filter((b) => overrides[b.id] !== "removed")
-        .map((b) => ({ ...b, status: (overrides[b.id] as BookingStatus | undefined) ?? b.status })),
-    [overrides],
-  );
-
-  const counts = STATUSES.map((status) => ({ status, count: rows.filter((b) => b.status === status).length }));
+  const rows = bookings;
+  const counts = STATUSES.map((status) => ({ status, count: totals[status] }));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter(
       (b) =>
-        b.status === tab &&
         (supplier === ALL_SUPPLIERS || b.supplier === supplier) &&
-        (!q || `${b.id} ${b.agency} ${b.supplier} ${b.service}`.toLowerCase().includes(q)),
+        (!q || `${b.ref} ${b.agency} ${b.supplier} ${b.service}`.toLowerCase().includes(q)),
     );
-  }, [rows, tab, supplier, search]);
+  }, [rows, supplier, search]);
 
-  const paged = paginate(filtered, page, PAGE_SIZE);
   const selectedIds = selected.filter((id) => filtered.some((b) => b.id === id));
-  const allOnPageSelected = paged.items.length > 0 && paged.items.every((b) => selectedIds.includes(b.id));
+  const allOnPageSelected = filtered.length > 0 && filtered.every((b) => selectedIds.includes(b.id));
 
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const toggleAll = () =>
     setSelected((s) =>
       allOnPageSelected
-        ? s.filter((id) => !paged.items.some((b) => b.id === id))
-        : Array.from(new Set([...s, ...paged.items.map((b) => b.id)])),
+        ? s.filter((id) => !filtered.some((b) => b.id === id))
+        : Array.from(new Set([...s, ...filtered.map((b) => b.id)])),
     );
 
-  const resolve = (ids: string[], override: Override, message: string) => {
-    setOverrides((o) => ({ ...o, ...Object.fromEntries(ids.map((id) => [id, override])) }));
+  const finish = (ids: string[], message: string) => {
     setSelected((s) => s.filter((id) => !ids.includes(id)));
     setDialog(null);
     show(message);
@@ -81,14 +66,23 @@ export function BookingList() {
     if (action === "reject") setDialog({ kind: "reject", booking });
   };
 
-  const confirm = (confirmed: Booking[]) => {
-    const miles = confirmed.reduce((sum, b) => sum + milesFor(b.value), 0);
-    const plural = confirmed.length === 1 ? "" : "s";
-    resolve(
-      confirmed.map((b) => b.id),
-      "Confirmed",
-      `Confirmed ${confirmed.length} reservation${plural} and credited ${miles} miles.`,
-    );
+  const confirm = async (confirmed: Booking[], reason: string, key: string) => {
+    const res = await approveBookings(confirmed.map((b) => b.id), reason, key);
+    if (!res.ok) return show(res.error);
+    const plural = res.data.approved === 1 ? "" : "s";
+    finish(confirmed.map((b) => b.id), `Confirmed ${res.data.approved} reservation${plural} and credited ${res.data.miles} miles.`);
+  };
+
+  const correct = async (b: Booking, code: string, details: string, amount?: number) => {
+    const res = await requestCorrection(b.id, code, details, amount);
+    if (!res.ok) return show(res.error);
+    finish([b.id], `Correction request sent for ${b.ref}.`);
+  };
+
+  const reject = async (b: Booking, reason: string) => {
+    const res = await rejectBooking(b.id, reason);
+    if (!res.ok) return show(res.error);
+    finish([b.id], `${b.ref} rejected.`);
   };
 
   return (
@@ -99,13 +93,14 @@ export function BookingList() {
         <PillTabs
           label="Reservation status"
           value={tab}
-          onChange={(key) => {
-            setTab(key as BookingStatus);
-            setPage(1);
-          }}
           tabs={[
-            ...counts.map(({ status, count }) => ({ key: status, label: status, count: count.toLocaleString("en") })),
-            { key: "appeals", label: "Appeals", count: appeals.length, href: "/bookings/appeals" },
+            ...counts.map(({ status, count }) => ({
+              key: status,
+              label: status,
+              count: count.toLocaleString("en"),
+              href: `/bookings?tab=${TAB_OF[status]}`,
+            })),
+            { key: "appeals", label: "Appeals", count: appeals, href: "/bookings/appeals" },
             { key: "reversals", label: "Reversals", href: "/bookings/reversals" },
           ]}
         />
@@ -114,10 +109,7 @@ export function BookingList() {
             heading="Supplier"
             options={SUPPLIER_OPTIONS}
             value={supplier}
-            onChange={(value) => {
-              setSupplier(value);
-              setPage(1);
-            }}
+            onChange={setSupplier}
           />
           {tab !== "Confirmed" && (
             <Writable>
@@ -144,29 +136,19 @@ export function BookingList() {
       )}
 
       <BookingTable
-        rows={paged.items}
+        rows={filtered}
         selectedIds={selectedIds}
         onToggle={toggle}
         onToggleAll={toggleAll}
         onRowAction={onRowAction}
-        footer={
-          <PaginationBar
-            summary={`Showing ${paged.items.length} of ${filtered.length} ${
-              tab === "Confirmed" ? "confirmed" : "open"
-            } reservations`}
-            page={paged.page}
-            pages={paged.pages}
-            onChange={setPage}
-          />
-        }
       />
 
       <DecisionDialogs
         dialog={dialog}
         onClose={() => setDialog(null)}
         onConfirm={confirm}
-        onCorrect={(b) => resolve([b.id], "removed", `Correction request sent for ${b.id}.`)}
-        onReject={(b) => resolve([b.id], "removed", `${b.id} rejected.`)}
+        onCorrect={correct}
+        onReject={reject}
       />
       {toast}
     </PageBody>

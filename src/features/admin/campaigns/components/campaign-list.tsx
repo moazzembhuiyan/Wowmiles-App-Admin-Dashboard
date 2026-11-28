@@ -17,13 +17,13 @@ import {
   type MenuItem,
   type PillTone,
 } from "@/components/ui";
+import { endCampaign } from "@/features/admin/campaigns/actions";
 import {
   campaignStatuses,
   campaignTypes,
-  campaigns as seed,
   type Campaign,
   type CampaignStatus,
-} from "@/features/admin/campaigns/data/campaigns";
+} from "@/features/admin/campaigns/types";
 
 const PAGE_SIZE = 6;
 const ALL_TYPES = campaignTypes[0];
@@ -60,7 +60,7 @@ const columns: Column<Campaign>[] = [
   { header: "Status", cell: (c) => <Pill tone={statusTone[c.status]}>{c.status}</Pill> },
 ];
 
-export function CampaignList() {
+export function CampaignList({ campaigns: seed }: { campaigns: Campaign[] }) {
   const router = useRouter();
   const { search } = useGlobalSearch();
   const [items, setItems] = useState<Campaign[]>(seed);
@@ -94,10 +94,12 @@ export function CampaignList() {
       : []),
   ];
 
-  const confirmEnd = (c: Campaign) => {
+  const confirmEnd = async (c: Campaign) => {
+    const res = await endCampaign(c.id, "Ended by an administrator");
+    setEnding(null);
+    if (!res.ok) return show(res.error);
     setItems((list) => list.map((x) => (x.id === c.id ? { ...x, status: "Ended" } : x)));
     show(`${c.name} ended.`);
-    setEnding(null);
   };
 
   return (

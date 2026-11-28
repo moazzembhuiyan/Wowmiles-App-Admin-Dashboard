@@ -1,37 +1,35 @@
 "use client";
 
 import { Writable } from "@/features/auth/can";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Award } from "lucide-react";
 import { Button, DataTable, Pill, PrimaryCell, useToast } from "@/components/ui";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
-import { attendees as seed, type Attendee, type EventRow } from "@/features/admin/events/data/events";
-import { MILE_VALUE } from "@/features/admin/events/data/format";
+import { awardMiles } from "@/features/admin/events/actions";
+import type { AttendanceData, EventRow } from "@/features/admin/events/types";
 import { AwardMilesModal } from "@/features/admin/events/components/award-miles-modal";
 import { AwardRules, SponsorBudget } from "@/features/admin/events/components/budget-panels";
 
 const PAGE_SIZE = 5;
-/** Checked-in agents, miles and awards that exist beyond the sample rows listed here. */
-const TOTAL_AGENTS = 39;
-const BASE_MILES = 7800;
-const BASE_AWARDS = 3;
 
 /** `null` = modal closed; `""` = open with no preselected agent. */
 type AwardTarget = string | null;
 
-export function EventAttendance({ event }: { event: EventRow }) {
+export function EventAttendance({ event, attendance }: { event: EventRow; attendance: AttendanceData }) {
   const { search } = useGlobalSearch();
-  const [rows, setRows] = useState<Attendee[]>(seed);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const rows = attendance.attendees;
   const [page, setPage] = useState(1);
   const [awardTarget, setAwardTarget] = useState<AwardTarget>(null);
   const { toast, show } = useToast();
 
   const unawarded = rows.filter((r) => r.miles === null);
-  const newlyAwarded = rows.filter((r, i) => r.miles !== null && seed[i].miles === null);
-  const totalMiles = BASE_MILES + newlyAwarded.reduce((sum, r) => sum + (r.miles ?? 0), 0);
-  const charged = Math.round(totalMiles * MILE_VALUE);
-  const awardsMade = BASE_AWARDS + newlyAwarded.length;
+  const totalMiles = event.awardedMiles;
+  const charged = event.awarded;
+  const awardsMade = event.awardedCount;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -40,10 +38,13 @@ export function EventAttendance({ event }: { event: EventRow }) {
 
   const openAward = (agentId?: string) => setAwardTarget(agentId ?? unawarded[0]?.id ?? "");
 
-  const award = (agentId: string, miles: number) => {
-    setRows((prev) => prev.map((r) => (r.id === agentId ? { ...r, miles } : r)));
+  const award = async (agentId: string, miles: number, reason: string, key: string) => {
+    const res = await awardMiles(event.id, agentId, miles, reason, key);
+    if (!res.ok) return res.error;
     setAwardTarget(null);
     show(`${miles} miles awarded`);
+    startTransition(() => router.refresh());
+    return null;
   };
 
   return (
@@ -64,7 +65,7 @@ export function EventAttendance({ event }: { event: EventRow }) {
           rows={filtered}
           rowKey={(r) => r.id}
           paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
-          summary={() => `${TOTAL_AGENTS} agents checked in · ${awardsMade} awarded`}
+          summary={() => `${attendance.attended} agents checked in · ${awardsMade} awarded`}
           empty="No agents match your search"
           columns={[
             { header: "Agent", width: "26%", cell: (r) => <PrimaryCell title={r.name} sub={r.tier} /> },
@@ -98,9 +99,9 @@ export function EventAttendance({ event }: { event: EventRow }) {
             charged={charged}
             milesAwarded={totalMiles}
             awardsMade={awardsMade}
-            totalAgents={TOTAL_AGENTS}
+            totalAgents={attendance.attended}
           />
-          <AwardRules sponsor={event.sponsor} />
+          <AwardRules sponsor={event.sponsor} award={event.award.min === event.award.max ? `${event.award.min} miles` : `${event.award.min.toLocaleString("en-GB")} to ${event.award.max.toLocaleString("en-GB")} miles`} />
         </div>
       </div>
 
@@ -109,6 +110,7 @@ export function EventAttendance({ event }: { event: EventRow }) {
           sponsor={event.sponsor}
           candidates={unawarded}
           initialId={awardTarget || null}
+          award={event.award}
           budgetLeft={event.budget - charged}
           onClose={() => setAwardTarget(null)}
           onAward={award}

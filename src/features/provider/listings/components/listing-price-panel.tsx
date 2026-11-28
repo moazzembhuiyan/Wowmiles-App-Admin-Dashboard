@@ -12,6 +12,7 @@ export function ListingPricePanel({ listing }: { listing: Listing }) {
           <DetailRow inset label="Agent pays" sub="Set by Beverly" value={pending ? "Pending" : `${formatMiles(listing.miles)} miles`} />
           <DetailRow inset label="You settle at" sub="Your agreement" value={euro(listing.settleEuro)} />
           <DetailRow inset label="Confirmation" sub={listing.confirmationWindow} value={listing.confirmation} />
+          {listing.proposedMiles ? <DetailRow inset label="You suggested" sub="Not shown to agents" value={`${formatMiles(listing.proposedMiles)} miles`} /> : null}
         </div>
       </Card>
       <Callout tone="info" title="You do not set the miles price">

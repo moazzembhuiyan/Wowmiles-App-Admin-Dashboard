@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Copy, Pencil, Users, XCircle } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Pencil, Users, XCircle } from "lucide-react";
 import { Callout, ConfirmModal, DataTable, Pill, PrimaryCell, RowActions, StatCard, useToast, type PillTone } from "@/components/ui";
 import { useGlobalSearch } from "@/components/layout/search-context";
-import { eventKpis, events as seed, type EventRow, type EventStatus } from "@/features/admin/events/data/events";
+import { cancelEvent as cancelEventAction } from "@/features/admin/events/actions";
+import type { EventKpi, EventRow, EventStatus } from "@/features/admin/events/types";
 import { euro } from "@/features/admin/events/data/format";
 
 const PAGE_SIZE = 5;
@@ -17,9 +19,10 @@ const statusTone: Record<EventStatus, PillTone> = {
   Cancelled: "warning",
 };
 
-export function EventsList() {
+export function EventsList({ rows, kpis: eventKpis }: { rows: EventRow[]; kpis: EventKpi[] }) {
   const { search } = useGlobalSearch();
-  const [rows, setRows] = useState<EventRow[]>(seed);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const [page, setPage] = useState(1);
   const [cancelling, setCancelling] = useState<EventRow | null>(null);
   const { toast, show } = useToast();
@@ -30,31 +33,19 @@ export function EventsList() {
     return rows.filter((r) => [r.name, r.venue, r.sponsor, r.status].some((v) => v.toLowerCase().includes(q)));
   }, [rows, search]);
 
-  const duplicate = (source: EventRow) => {
-    setRows((prev) => {
-      const i = prev.findIndex((p) => p.id === source.id);
-      const copy: EventRow = {
-        ...source,
-        id: `${source.id}-copy-${Date.now()}`,
-        name: `${source.name} (copy)`,
-        awarded: 0,
-        status: "Scheduled",
-      };
-      return [...prev.slice(0, i + 1), copy, ...prev.slice(i + 1)];
-    });
-    show("Event duplicated");
-  };
-
   const cancelEvent = (target: EventRow) => {
-    setRows((prev) => prev.map((p) => (p.id === target.id ? { ...p, status: "Cancelled" } : p)));
     setCancelling(null);
-    show("Event cancelled");
+    startTransition(async () => {
+      const res = await cancelEventAction(target.id);
+      show(res.ok ? "Event cancelled" : res.error);
+      if (res.ok) router.refresh();
+    });
   };
 
   return (
     <>
       <Callout tone="brand" title="Event miles">
-        Beverly Group awards event miles. Each award is charged to the sponsoring organisation and must sit inside their approved budget.
+        Each award is charged to the sponsoring organisation and must sit inside the approved event budget.
       </Callout>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -96,7 +87,6 @@ export function EventsList() {
             items={[
               { label: "View attendance", icon: Users, href: `/events/${r.id}` },
               { label: "Edit event", icon: Pencil, href: "/events/new" },
-              { label: "Duplicate", icon: Copy, onClick: () => duplicate(r) },
               ...(r.status !== "Cancelled" && r.status !== "Closed"
                 ? [{ label: "Cancel event", icon: XCircle, danger: true, onClick: () => setCancelling(r) }]
                 : []),

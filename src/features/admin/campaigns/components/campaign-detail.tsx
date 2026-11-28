@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, StatCard, useToast } from "@/components/ui";
-import type { Campaign } from "@/features/admin/campaigns/data/campaigns";
+import { endCampaign, topUpCampaign } from "@/features/admin/campaigns/actions";
+import type { Campaign } from "@/features/admin/campaigns/types";
+import { newKey } from "@/features/admin/new-key";
 import { CampaignSpend } from "./campaign-spend";
 import { TopUpModal } from "./top-up-modal";
 
@@ -13,6 +15,7 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
   const [ended, setEnded] = useState(c.status === "Ended");
   const [ending, setEnding] = useState(false);
   const [toppingUp, setToppingUp] = useState(false);
+  const keyRef = useRef(newKey());
   const { toast, show } = useToast();
 
   const pct = budget > 0 ? Math.round((c.used / budget) * 100) : 0;
@@ -79,9 +82,11 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
           confirmLabel="End campaign"
           body={`${c.name} stops issuing extra miles immediately. Bookings keep earning at the normal rate.`}
           onCancel={() => setEnding(false)}
-          onConfirm={() => {
-            setEnded(true);
+          onConfirm={async () => {
+            const res = await endCampaign(c.id, "Ended by an administrator");
             setEnding(false);
+            if (!res.ok) return show(res.error);
+            setEnded(true);
             show(`${c.name} ended.`);
           }}
         />
@@ -92,7 +97,10 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
           currentBudget={eur(budget)}
           publisher={c.publisher}
           onClose={() => setToppingUp(false)}
-          onSubmit={(amount) => {
+          onSubmit={async (amount) => {
+            const res = await topUpCampaign(c.id, Math.round(amount * 100), keyRef.current);
+            if (!res.ok) return show(res.error);
+            keyRef.current = newKey();
             setBudget((b) => b + amount);
             setToppingUp(false);
             show(`Budget topped up by ${eur(amount)}.`);

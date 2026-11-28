@@ -1,25 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Callout, Modal, ModalActions, ModalTitle, SelectField } from "@/components/ui";
-import {
-  OWNERS,
-  PRIORITIES,
-  STATUSES,
-  type Ticket,
-  type TicketPriority,
-  type TicketStatus,
-} from "@/features/admin/support/data/support";
+import { Button, Modal, ModalActions, ModalTitle, SelectField } from "@/components/ui";
+import { PRIORITIES, STATUSES, type Owner, type Ticket, type TicketPriority, type TicketStatus } from "@/features/admin/support/types";
 
 type AssignTicketDialogProps = {
   /** The ticket being assigned; `null` keeps the dialog closed. */
   ticket: Ticket | null;
   onClose: () => void;
-  onAssign: (owner: string, status: TicketStatus) => void;
+  owners: Owner[];
+  onAssign: (change: { assigneeId?: string; status?: TicketStatus; priority?: TicketPriority }) => void | Promise<void>;
 };
 
-function AssignForm({ ticket, onClose, onAssign }: Omit<AssignTicketDialogProps, "ticket"> & { ticket: Ticket }) {
-  const [owner, setOwner] = useState(OWNERS.find((o) => o.startsWith(ticket.owner)) ?? OWNERS[1]);
+function AssignForm({ ticket, owners, onClose, onAssign }: Omit<AssignTicketDialogProps, "ticket"> & { ticket: Ticket }) {
+  const [owner, setOwner] = useState(ticket.assigneeId ?? "");
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority);
 
@@ -28,10 +23,16 @@ function AssignForm({ ticket, onClose, onAssign }: Omit<AssignTicketDialogProps,
       <div>
         <ModalTitle>Assign this ticket</ModalTitle>
         <p className="text-[14px] leading-5 text-ink-tertiary">
-          {ticket.id} · {ticket.subject}
+          {ticket.ref} · {ticket.subject}
         </p>
       </div>
-      <SelectField label="Owner" size="lg" value={owner} options={OWNERS} onChange={(e) => setOwner(e.target.value)} />
+      <SelectField
+        label="Owner"
+        size="lg"
+        value={owner}
+        options={[...(ticket.assigneeId ? [] : [{ value: "", label: "Unassigned" }]), ...owners.map((o) => ({ value: o.id, label: o.name }))]}
+        onChange={(e) => setOwner(e.target.value)}
+      />
       <SelectField
         label="Status"
         size="lg"
@@ -46,14 +47,24 @@ function AssignForm({ ticket, onClose, onAssign }: Omit<AssignTicketDialogProps,
         options={PRIORITIES}
         onChange={(e) => setPriority(e.target.value as TicketPriority)}
       />
-      <Callout title="Finance tickets need Finance">
-        An invoice or settlement question can only be resolved by someone with Finance access. Operations cannot see those figures.
-      </Callout>
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={() => onAssign(owner, status)}>
+        <Button
+          size="lg"
+          variant="primary"
+          pending={saving}
+          onClick={async () => {
+            setSaving(true);
+            await onAssign({
+              assigneeId: owner && owner !== ticket.assigneeId ? owner : undefined,
+              status: status !== ticket.status ? status : undefined,
+              priority: priority !== ticket.priority ? priority : undefined,
+            });
+            setSaving(false);
+          }}
+        >
           Assign
         </Button>
       </ModalActions>
@@ -61,10 +72,10 @@ function AssignForm({ ticket, onClose, onAssign }: Omit<AssignTicketDialogProps,
   );
 }
 
-export function AssignTicketDialog({ ticket, onClose, onAssign }: AssignTicketDialogProps) {
+export function AssignTicketDialog({ ticket, owners, onClose, onAssign }: AssignTicketDialogProps) {
   return (
     <Modal open={!!ticket} onClose={onClose} width={440}>
-      {ticket && <AssignForm key={ticket.id} ticket={ticket} onClose={onClose} onAssign={onAssign} />}
+      {ticket && <AssignForm key={ticket.id} ticket={ticket} owners={owners} onClose={onClose} onAssign={onAssign} />}
     </Modal>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { Pause, Play, Eye, Trash2, Plus, CalendarCheck } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Pause, Play, Eye, Square, Plus, CalendarCheck } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
@@ -17,14 +18,14 @@ import {
   type Column,
   type MenuItem,
 } from "@/components/ui";
-import { campaigns as seed, eur, tabOf, type Campaign, type CampaignTab } from "../data/campaigns";
+import { eur, tabOf, type Campaign, type CampaignTab } from "../data/campaigns";
+import { endCampaign, pauseCampaign, resumeCampaign } from "../actions";
 import { CampaignStatusPill } from "./campaign-status";
 
 const TABS: CampaignTab[] = ["All", "Running", "Scheduled", "Ended"];
 const FILTER_ALL = "All services";
-const EVENT_HREF = "/vendor/campaigns/wtm-london-2026/check-in";
 
-type Pending = { kind: "pause" | "delete"; campaign: Campaign };
+type Pending = { kind: "pause" | "end"; campaign: Campaign };
 
 const spentLabel = (c: Campaign) =>
   c.spent === 0 ? (c.budget === null ? "—" : eur(0)) : `${eur(c.spent)} · ${Math.round((c.spent / (c.budget ?? c.spent)) * 100)}%`;
@@ -38,16 +39,17 @@ const columns: Column<Campaign>[] = [
   { header: "Status", cell: (c) => <CampaignStatusPill status={c.status} /> },
 ];
 
-export function CampaignList() {
+export function CampaignList({ campaigns: rows, eventId }: { campaigns: Campaign[]; eventId: string | null }) {
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
-  const [rows, setRows] = useState<Campaign[]>(seed);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const [tab, setTab] = useState<CampaignTab>("All");
   const [service, setService] = useState(FILTER_ALL);
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<Pending | null>(null);
 
-  const serviceOptions = useMemo(() => [FILTER_ALL, ...new Set(seed.map((c) => c.appliesTo))], []);
+  const serviceOptions = useMemo(() => [FILTER_ALL, ...new Set(rows.map((c) => c.appliesTo))], [rows]);
 
   const tabs = TABS.map((t) => ({
     key: t,
@@ -65,32 +67,32 @@ export function CampaignList() {
     );
   }, [rows, tab, service, search]);
 
-  const setStatus = (id: string, status: Campaign["status"]) =>
-    setRows((r) => r.map((c) => (c.id === id ? { ...c, status } : c)));
+  const act = (call: () => Promise<{ ok: boolean; error?: string }>, message: string) =>
+    startTransition(async () => {
+      const result = await call();
+      if (result.ok) {
+        show(message);
+        router.refresh();
+      } else show(result.error ?? "Something went wrong");
+    });
 
   function menuFor(c: Campaign): MenuItem[] {
     const items: MenuItem[] = [{ label: "View campaign", icon: Eye, href: `/vendor/campaigns/${c.id}` }];
     if (c.status === "Running") items.push({ label: "Pause campaign", icon: Pause, onClick: () => setPending({ kind: "pause", campaign: c }) });
-    if (c.status === "Paused") {
-      items.push({
-        label: "Resume campaign",
-        icon: Play,
-        onClick: () => {
-          setStatus(c.id, "Running");
-          show(`${c.name} resumed.`);
-        },
-      });
+    if (c.status === "Paused" && !c.pausedByAdmin) {
+      items.push({ label: "Resume campaign", icon: Play, onClick: () => act(() => resumeCampaign(c.id), `${c.name} resumed.`) });
     }
-    if (c.status === "Needs a budget") items.push({ label: "Delete draft", icon: Trash2, danger: true, onClick: () => setPending({ kind: "delete", campaign: c }) });
+    if (["Running", "Paused", "Scheduled"].includes(c.status)) {
+      items.push({ label: "End campaign", icon: Square, danger: true, onClick: () => setPending({ kind: "end", campaign: c }) });
+    }
     return items;
   }
 
   function confirm() {
     if (!pending) return;
     const { kind, campaign } = pending;
-    if (kind === "pause") setStatus(campaign.id, "Paused");
-    else setRows((r) => r.filter((c) => c.id !== campaign.id));
-    show(kind === "pause" ? `${campaign.name} paused.` : `${campaign.name} deleted.`);
+    if (kind === "pause") act(() => pauseCampaign(campaign.id), `${campaign.name} paused.`);
+    else act(() => endCampaign(campaign.id), `${campaign.name} ended.`);
     setPending(null);
   }
 
@@ -101,9 +103,11 @@ export function CampaignList() {
         subtitle="Pay extra miles for a while to push the bookings you want"
         actions={
           <>
-            <LinkButton href={EVENT_HREF} variant="secondary">
-              <CalendarCheck size={16} /> <span className="hidden sm:inline">Event check-in</span>
-            </LinkButton>
+            {eventId && (
+              <LinkButton href={`/vendor/campaigns/${eventId}/check-in`} variant="secondary">
+                <CalendarCheck size={16} /> <span className="hidden sm:inline">Event check-in</span>
+              </LinkButton>
+            )}
             <LinkButton href="/vendor/campaigns/new">
               <Plus size={16} /> <span className="hidden sm:inline">New campaign</span>
             </LinkButton>
@@ -147,13 +151,13 @@ export function CampaignList() {
       {pending && (
         <ConfirmModal
           danger
-          title={pending.kind === "pause" ? "Pause campaign?" : "Delete draft?"}
+          title={pending.kind === "pause" ? "Pause campaign?" : "End campaign?"}
           body={
             pending.kind === "pause"
-              ? `${pending.campaign.name} stops paying extra miles straight away. Bookings keep earning the normal 0.5%.`
-              : `${pending.campaign.name} will be removed. This cannot be undone.`
+              ? `${pending.campaign.name} stops paying extra miles straight away. Bookings keep earning the normal rate.`
+              : `${pending.campaign.name} stops for good. Reservations already submitted keep the multiplier they locked.`
           }
-          confirmLabel={pending.kind === "pause" ? "Pause campaign" : "Delete draft"}
+          confirmLabel={pending.kind === "pause" ? "Pause campaign" : "End campaign"}
           onCancel={() => setPending(null)}
           onConfirm={confirm}
         />

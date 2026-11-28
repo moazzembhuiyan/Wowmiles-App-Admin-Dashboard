@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
-import type { Agency } from "../data/agencies";
+import type { Agency } from "../types";
 
 /** Agency contact details stay with Beverly, so vendors ask for an introduction instead. */
 export function IntroduceDialog({

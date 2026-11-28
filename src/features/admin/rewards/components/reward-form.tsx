@@ -1,6 +1,6 @@
 "use client";
 
-import { usePending } from "@/lib/use-pending";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
@@ -19,10 +19,11 @@ import {
   rewardCategories,
   rewardFulfilments,
   rewardVisibility,
-} from "@/features/admin/rewards/data/rewards";
+} from "@/features/admin/rewards/types";
+import { createReward } from "@/features/admin/rewards/actions";
 import { PriceNote } from "./price-note";
 
-type Errors = Partial<Record<"name" | "miles" | "cost" | "stock", string>>;
+type Errors = Partial<Record<"name" | "miles" | "cost" | "stock" | "form", string>>;
 
 const num = (s: string) => Number(s.replace(/[€,\s]/g, ""));
 
@@ -41,7 +42,7 @@ export function RewardForm() {
 
   const value = Number.isFinite(num(miles)) && num(miles) > 0 ? num(miles) * 0.1 : null;
 
-  const { pending, run } = usePending();
+  const [pending, start] = useTransition();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const next: Errors = {};
@@ -52,7 +53,21 @@ export function RewardForm() {
       next.stock = "Enter the available stock.";
     }
     setErrors(next);
-    if (Object.keys(next).length === 0) run(() => setCreated(true));
+    if (Object.keys(next).length > 0) return;
+    start(async () => {
+      const res = await createReward({
+        name: name.trim(),
+        category,
+        fulfilment,
+        miles: num(miles),
+        costEur: num(cost),
+        allowMilesCash: cash === "Allowed",
+        stock: num(stock),
+        visibleTo: visible,
+      });
+      if (res.ok) setCreated(true);
+      else setErrors({ form: res.error });
+    });
   };
 
   return (
@@ -137,6 +152,11 @@ export function RewardForm() {
           </div>
 
           <div className="flex flex-col gap-4">
+            {errors.form && (
+              <Callout tone="error" title="Could not create the reward">
+                {errors.form}
+              </Callout>
+            )}
             <PriceNote />
             <Callout tone="neutral" title="Vouchers can expire">
               The voucher issued at redemption may carry an expiry date. The miles themselves never

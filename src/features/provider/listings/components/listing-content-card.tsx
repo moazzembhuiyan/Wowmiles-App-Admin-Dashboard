@@ -32,7 +32,7 @@ export function ListingContentCard({ draft, errors, onChange }: Props) {
             <Input size="lg" value={draft.location} invalid={!!errors.location} onChange={(e) => onChange("location", e.target.value)} />
           </Field>
           <Field label="Duration" error={errors.duration}>
-            <Input size="lg" value={draft.duration} invalid={!!errors.duration} onChange={(e) => onChange("duration", e.target.value)} />
+            <Input size="lg" value={draft.duration} placeholder="e.g. 3 hours" invalid={!!errors.duration} onChange={(e) => onChange("duration", e.target.value)} />
           </Field>
         </div>
         <Field label="Description">

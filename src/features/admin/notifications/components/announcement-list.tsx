@@ -1,14 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { DataTable, Pill, PrimaryCell, RowActions, Segmented, useToast, type Column } from "@/components/ui";
-import {
-  announcements as seed,
-  announcementTotal,
-  notificationTabs,
-  type Announcement,
-} from "@/features/admin/notifications/data/notifications";
+import { cancelAnnouncement, deleteAnnouncement, sendAnnouncement } from "@/features/admin/notifications/actions";
+import { notificationTabs, type Announcement } from "@/features/admin/notifications/types";
 import { AnnouncementDetails } from "./announcement-details";
 
 const columns: Column<Announcement>[] = [
@@ -19,10 +16,11 @@ const columns: Column<Announcement>[] = [
   { header: "Opened", cell: (a) => <Pill tone={a.openedTone}>{a.opened}</Pill> },
 ];
 
-export function AnnouncementList() {
+export function AnnouncementList({ rows, total: allTotal }: { rows: Announcement[]; total: number }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
-  const [rows, setRows] = useState(seed);
   const [page, setPage] = useState(1);
   const [viewing, setViewing] = useState<Announcement | null>(null);
 
@@ -31,18 +29,12 @@ export function AnnouncementList() {
     return rows.filter((r) => !q || `${r.title} ${r.type} ${r.audience} ${r.channel}`.toLowerCase().includes(q));
   }, [rows, search]);
 
-  const duplicate = (a: Announcement) => {
-    setRows((all) => [
-      { ...a, id: `${a.id}-copy-${all.length}`, title: `${a.title} (copy)`, sent: "Draft", opened: "—", openedTone: "success" },
-      ...all,
-    ]);
-    show("Duplicated as a draft");
-  };
-
-  const remove = (a: Announcement) => {
-    setRows((all) => all.filter((x) => x.id !== a.id));
-    show("Announcement deleted");
-  };
+  const act = (call: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) =>
+    startTransition(async () => {
+      const res = await call();
+      show(res.ok ? done : res.error);
+      if (res.ok) router.refresh();
+    });
 
   return (
     <>
@@ -53,15 +45,16 @@ export function AnnouncementList() {
         rowKey={(a) => a.id}
         empty="No matching announcements"
         paging={{ page, onChange: setPage }}
-        summary={(shown, total) => `Showing ${shown} of ${search ? total : announcementTotal} announcements`}
+        summary={(shown, total) => `Showing ${shown} of ${search ? total : allTotal} announcements`}
         actions={(a) => (
           <RowActions
             viewLabel="View announcement"
             onView={() => setViewing(a)}
             items={[
               { label: "View details", onClick: () => setViewing(a) },
-              { label: "Duplicate", onClick: () => duplicate(a) },
-              { label: "Delete", danger: true, onClick: () => remove(a) },
+              ...(a.status === "draft" ? [{ label: "Send now", onClick: () => act(() => sendAnnouncement(a.id), "Announcement sent") }] : []),
+              ...(a.status === "scheduled" ? [{ label: "Cancel schedule", onClick: () => act(() => cancelAnnouncement(a.id), "Schedule cancelled") }] : []),
+              ...(a.status === "draft" ? [{ label: "Delete", danger: true, onClick: () => act(() => deleteAnnouncement(a.id), "Announcement deleted") }] : []),
             ]}
           />
         )}

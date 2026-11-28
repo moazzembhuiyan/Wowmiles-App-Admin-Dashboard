@@ -1,5 +1,5 @@
 import { Pill, type PillTone } from "@/components/ui";
-import type { ReservationStatus } from "../data/reservations";
+import type { ReservationStatus } from "../types";
 
 const TONES: Record<ReservationStatus, PillTone> = {
   "Awaiting you": "warning",

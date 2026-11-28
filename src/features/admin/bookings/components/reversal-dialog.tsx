@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { Button, Modal, ModalActions, ModalTitle } from "@/components/ui";
-import type { Reversal } from "@/features/admin/bookings/data/booking";
+import type { Reversal } from "@/features/admin/bookings/types";
 import { DialogIcon, DialogStack, DialogSummary, DialogText } from "@/components/ui/dialog-parts";
 
 export const money = (n: number) => `€${n.toFixed(2)}`;
@@ -14,23 +15,24 @@ export function ReversalDialog({
 }: {
   reversal: Reversal;
   onClose: () => void;
-  onProcess: () => void;
+  onProcess: () => Promise<void>;
 }) {
-  const toProcess = r.status === "To process";
+  const [pending, setPending] = useState(false);
+  const toProcess = r.status !== "Completed" && r.shortfallId !== null;
 
   return (
     <Modal onClose={onClose}>
       <DialogStack>
         <DialogIcon tone={toProcess ? "warning" : "success"} />
-        <ModalTitle>Reversal for {r.id}</ModalTitle>
+        <ModalTitle>Reversal for {r.ref}</ModalTitle>
         <DialogText>
-          {r.agency} cancelled this booking on {r.cancelled}. Only unspent miles are taken back.
+          {r.agency} cancelled this booking on {r.cancelled}. Only unspent miles are taken back. Closing it writes off whatever the agent still owes.
         </DialogText>
         <DialogSummary
           rows={[
             { label: "Supplier", value: r.supplier },
             { label: "Miles issued", value: String(r.issued) },
-            { label: "Still unspent", value: String(r.unspent) },
+            { label: "Taken back", value: String(r.unspent) },
             { label: "Credit to supplier", value: money(r.credit) },
           ]}
         />
@@ -40,8 +42,17 @@ export function ReversalDialog({
           Close
         </Button>
         {toProcess && (
-          <Button size="lg" variant="primary" onClick={onProcess}>
-            Process reversal
+          <Button
+            size="lg"
+            variant="primary"
+            pending={pending}
+            onClick={async () => {
+              setPending(true);
+              await onProcess();
+              setPending(false);
+            }}
+          >
+            Close reversal
           </Button>
         )}
       </ModalActions>

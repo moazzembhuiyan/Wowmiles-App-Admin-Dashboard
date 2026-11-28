@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
 
-export type DecisionKind = "reject" | "document" | "suspend";
+export type DecisionKind = "reject" | "document";
 
 const copy: Record<DecisionKind, { title: (name: string) => string; lead: string; cta: string; label: string }> = {
   reject: {
@@ -18,19 +18,13 @@ const copy: Record<DecisionKind, { title: (name: string) => string; lead: string
     cta: "Send request",
     label: "What should they upload?",
   },
-  suspend: {
-    title: (name) => `Suspend ${name}?`,
-    lead: "All agent accounts are signed out until you lift the suspension.",
-    cta: "Suspend access",
-    label: "Reason for suspending",
-  },
 };
 
 type Props = {
   kind: DecisionKind | null;
   agencyName: string;
   onClose: () => void;
-  onSubmit: (kind: DecisionKind) => void;
+  onSubmit: (kind: DecisionKind, note: string) => void;
 };
 
 export function AgencyDecisionDialog({ kind, ...rest }: Props) {
@@ -48,7 +42,7 @@ function Body({ kind, agencyName, onClose, onSubmit }: Props & { kind: DecisionK
 
   const submit = () => {
     if (!note.trim()) return setError("A short note is required.");
-    onSubmit(kind);
+    onSubmit(kind, note.trim());
   };
 
   return (

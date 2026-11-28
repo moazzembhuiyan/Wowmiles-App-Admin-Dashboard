@@ -1,6 +1,5 @@
 "use client";
 
-import { usePending } from "@/lib/use-pending";
 import { Globe, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -15,37 +14,48 @@ import {
   SelectField,
   SuccessModal,
 } from "@/components/ui";
-import { countries, models, providerStatuses, settlements } from "@/features/admin/experiences/data/experiences";
+import { COUNTRIES } from "@/features/admin/experiences/types";
+import { createProvider } from "@/features/admin/experiences/actions";
 
-type Errors = Partial<Record<"name" | "email" | "commission", string>>;
+type Errors = Partial<Record<"name" | "email" | "commission" | "phone" | "form", string>>;
 
 export function ProviderForm() {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [country, setCountry] = useState("Thailand");
+  const [country, setCountry] = useState<string>(COUNTRIES[0].name);
+  const [dial, setDial] = useState("+");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState("");
-  const [model, setModel] = useState("Commission");
   const [commission, setCommission] = useState("");
-  const [settlement, setSettlement] = useState("Monthly");
-  const [status, setStatus] = useState("Active");
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState(false);
 
-  const { pending, run } = usePending();
-  const submit = (e: FormEvent) => {
+  const [pending, setPending] = useState(false);
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     const next: Errors = {};
     if (!name.trim()) next.name = "Enter the provider name.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "Enter a valid contact email.";
-    if (model !== "Subscription") {
-      const n = Number(commission.replace("%", ""));
-      if (!commission.trim() || Number.isNaN(n) || n < 0 || n > 100) {
-        next.commission = "Enter a rate between 0% and 100%.";
-      }
-    }
+    const n = Number(commission.replace("%", ""));
+    if (!commission.trim() || Number.isNaN(n) || n < 0 || n > 100) next.commission = "Enter a rate between 0% and 100%.";
+    if (dial.length < 2 || !phone.trim()) next.phone = "Enter the country code and phone number.";
     setErrors(next);
-    if (Object.keys(next).length === 0) run(() => setCreated(true));
+    if (Object.keys(next).length > 0) return;
+    setPending(true);
+    const site = website.trim();
+    const res = await createProvider({
+      name: name.trim(),
+      email: email.trim(),
+      countryCode: dial.trim(),
+      phone: phone.trim(),
+      country: COUNTRIES.find((c) => c.name === country)?.code ?? "",
+      website: site && !/^https?:\/\//.test(site) ? `https://${site}` : site,
+      commissionPct: n,
+    });
+    setPending(false);
+    if (!res.ok) return setErrors({ form: res.error });
+    setCreated(true);
   };
 
   return (
@@ -75,7 +85,7 @@ export function ProviderForm() {
                   />
                 </Field>
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <SelectField size="lg" label="Country" value={country} options={countries} onChange={(e) => setCountry(e.target.value)} />
+                  <SelectField size="lg" label="Country" value={country} options={COUNTRIES.map((c) => c.name)} onChange={(e) => setCountry(e.target.value)} />
                   <Field label="Contact email" error={errors.email}>
                     <Input size="lg"
                       icon={Mail}
@@ -85,6 +95,14 @@ export function ProviderForm() {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="partners@provider.com"
                     />
+                  </Field>
+                </div>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-[120px_1fr]">
+                  <Field label="Code">
+                    <Input size="lg" value={dial} onChange={(e) => setDial(e.target.value)} placeholder="+351" />
+                  </Field>
+                  <Field label="Phone" error={errors.phone}>
+                    <Input size="lg" value={phone} invalid={!!errors.phone} onChange={(e) => setPhone(e.target.value)} placeholder="912345678" inputMode="tel" />
                   </Field>
                 </div>
                 <Field label="Website">
@@ -98,14 +116,9 @@ export function ProviderForm() {
               </div>
             </Panel>
 
-            <Panel title="Commercial model" subtitle="How Beverly settles with this provider">
+            <Panel title="Commercial terms" subtitle="How Beverly settles with this provider">
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <SelectField size="lg" label="Model" value={model} options={models} onChange={(e) => setModel(e.target.value)} />
-                <Field
-                  label="Commission"
-                  hint="Commission or net rate"
-                  error={errors.commission}
-                >
+                <Field label="Commission" hint="Percentage Beverly keeps" error={errors.commission}>
                   <Input size="lg"
                     value={commission}
                     invalid={!!errors.commission}
@@ -114,10 +127,9 @@ export function ProviderForm() {
                     inputMode="decimal"
                   />
                 </Field>
-                <SelectField size="lg" label="Settlement" value={settlement} options={settlements} onChange={(e) => setSettlement(e.target.value)} />
-                <SelectField size="lg" label="Status" value={status} options={providerStatuses} onChange={(e) => setStatus(e.target.value)} />
               </div>
             </Panel>
+            {errors.form && <p role="alert" className="text-[14px] text-error-ink">{errors.form}</p>}
           </div>
 
           <div className="flex flex-col gap-4">

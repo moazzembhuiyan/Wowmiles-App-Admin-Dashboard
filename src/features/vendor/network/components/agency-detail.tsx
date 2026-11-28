@@ -3,26 +3,20 @@
 import { Handshake } from "lucide-react";
 import { useState } from "react";
 import { BackLink, Button, Callout, FormFrame, RowsCard, SplitLayout, StatCard, useToast } from "@/components/ui";
-import { formatEuro } from "@/features/vendor/commissions/data/numbers";
-import { agencyCommission, agencyServices, shareOfSales, valueRank, type Agency } from "../data/agencies";
+import { eur, type AgencyFull as Agency } from "../types";
 import { IntroduceDialog } from "./introduce-dialog";
 
 function AgencyStats({ agency: a }: { agency: Agency }) {
-  const rank = valueRank(a);
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatCard label="Reservations" value={a.reservations} sub="With you, last 12 months" />
-      <StatCard label="Tracked value" value={formatEuro(a.value)} sub="Confirmed bookings" />
+      <StatCard label="Reservations" value={a.reservations} sub={`${a.rejected} rejected`} />
+      <StatCard label="Tracked value" value={eur(a.value)} sub="Confirmed bookings" />
       <StatCard
         label="Your commission"
-        value={formatEuro(agencyCommission(a))}
-        sub={a.campaignSpend ? `Plus ${formatEuro(a.campaignSpend)} of campaign spend` : "No campaign spend"}
+        value={eur(a.commission)}
+        sub="Funded as miles for this agency"
       />
-      <StatCard
-        label="Share of your sales"
-        value={`${shareOfSales(a)}%`}
-        sub={a.value === 0 ? "Not selling you yet" : rank === 1 ? "Your largest agency" : `Your #${rank} agency by value`}
-      />
+      <StatCard label="Miles issued" value={a.milesIssued.toLocaleString("en")} sub="To this agency's agents" />
     </div>
   );
 }
@@ -50,9 +44,8 @@ export function AgencyDetail({ agency }: { agency: Agency }) {
                 title="Agency"
                 rows={[
                   { label: "Tier", sub: "Set by Beverly", value: agency.tier },
-                  { label: "Agents", sub: `${agency.activeAgents} active this month`, value: agency.agents },
-                  { label: "On WowMiles since", value: agency.joined },
-                  { label: "First sold you", value: agency.firstSold },
+                  { label: "Agents", sub: "Who have booked you", value: agency.agents },
+                  { label: "Country", value: agency.country },
                 ]}
               />
               <Callout tone="info" title="You cannot contact them directly">
@@ -62,13 +55,13 @@ export function AgencyDetail({ agency }: { agency: Agency }) {
           }
         >
           <RowsCard
-            title="What they sell you"
+            title="By month"
             subtitle="Last 12 months"
             empty="This agency has not sold you anything yet"
-            rows={agencyServices(agency).map((s) => ({
-              label: s.name,
-              sub: `${s.reservations} reservations`,
-              value: formatEuro(s.value),
+            rows={agency.byMonth.map((m) => ({
+              label: m.month,
+              sub: `${m.approved} reservations · ${m.miles.toLocaleString("en")} miles`,
+              value: eur(m.value),
             }))}
           />
           <RowsCard
@@ -76,8 +69,8 @@ export function AgencyDetail({ agency }: { agency: Agency }) {
             empty="Reservations will appear here once they book you"
             rows={agency.recent.map((r) => ({
               label: r.id,
-              sub: `${r.flight} · ${r.date} · ${r.state}`,
-              value: formatEuro(r.value),
+              sub: `${r.title} · ${r.date} · ${r.state}`,
+              value: eur(r.value),
             }))}
           />
         </SplitLayout>

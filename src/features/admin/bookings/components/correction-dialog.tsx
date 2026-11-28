@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { correctionReasons, milesFor, type Booking } from "@/features/admin/bookings/data/booking";
+import { correctionReasons, type Booking } from "@/features/admin/bookings/types";
 import { DialogIcon, DialogStack, DialogText } from "@/components/ui/dialog-parts";
 
 function ReasonOption({ label, active, onSelect }: { label: string; active: boolean; onSelect: () => void }) {
@@ -39,24 +39,26 @@ export function CorrectionDialog({
 }: {
   booking: Booking;
   onCancel: () => void;
-  onSend: () => void;
+  onSend: (booking: Booking, code: string, details: string, amount?: number) => Promise<void>;
 }) {
   const [reason, setReason] = useState(0);
-  const [amount, setAmount] = useState("2,850");
-  const [message, setMessage] = useState(
-    "The confirmation shows €2,850 paid, not €3,200. Please upload the final invoice.",
-  );
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
-  const numeric = Number(amount.replace(/[^\d.]/g, ""));
-  const liveMiles = numeric > 0 ? milesFor(numeric) : 0;
+  const numeric = Number(amount.replace(/[^0-9.]/g, ""));
+  const liveMiles = numeric > 0 ? Math.floor(numeric * booking.milesPerEur * (booking.ratePct / 100)) : 0;
+  const code = correctionReasons[reason].code;
 
-  const submit = () => {
-    if (!message.trim()) {
+  const submit = async () => {
+    if (code === "other" && !message.trim()) {
       setError("Add a short message so the agent knows what to fix.");
       return;
     }
-    onSend();
+    setPending(true);
+    await onSend(booking, code, message.trim(), code === "value_mismatch" && numeric > 0 ? numeric : undefined);
+    setPending(false);
   };
 
   return (
@@ -68,10 +70,11 @@ export function CorrectionDialog({
           <DialogText>The agent is asked to fix this and resubmit. Nothing is credited until approved.</DialogText>
         </div>
         <div role="radiogroup" aria-label="Correction reason" className="flex flex-col gap-3">
-          {correctionReasons.map((label, i) => (
+          {correctionReasons.map(({ label }, i) => (
             <ReasonOption key={label} label={label} active={reason === i} onSelect={() => setReason(i)} />
           ))}
         </div>
+        {code === "value_mismatch" && (
         <Field label="Correct amount, if you know it">
           <span className="flex h-14 items-center gap-3 rounded-xl border-2 border-brand bg-surface px-4">
             <span className="text-[16px] text-ink">€</span>
@@ -85,6 +88,7 @@ export function CorrectionDialog({
             <span className="shrink-0 text-[14px] text-ink-tertiary">would be {liveMiles} miles</span>
           </span>
         </Field>
+        )}
         <Field label="Message to the agent" error={error}>
           <Textarea
             rows={3}
@@ -96,13 +100,13 @@ export function CorrectionDialog({
             }}
           />
         </Field>
-        <p className="sr-only">Booking {booking.id}</p>
+        <p className="sr-only">Booking {booking.ref}</p>
       </DialogStack>
       <ModalActions>
         <Button size="lg" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} onClick={submit}>
           Send correction request
         </Button>
       </ModalActions>

@@ -28,5 +28,5 @@ export function validateCompany(form: CompanyProfile): CompanyErrors {
 
 export const isCompanyDirty = (a: CompanyProfile, b: CompanyProfile) =>
   (Object.keys(a) as (keyof CompanyProfile)[]).some((key) =>
-    key === "logo" ? a.logo.name !== b.logo.name || a.logo.size !== b.logo.size : a[key] !== b[key],
+    key === "logo" ? a.logo.name !== b.logo.name || a.logo.url !== b.logo.url : a[key] !== b[key],
   );

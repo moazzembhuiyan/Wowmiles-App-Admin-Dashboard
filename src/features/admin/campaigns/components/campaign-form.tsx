@@ -1,6 +1,6 @@
 "use client";
 
-import { usePending } from "@/lib/use-pending";
+import { useTransition } from "react";
 import { Calendar } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -16,35 +16,29 @@ import {
   SuccessModal,
   Textarea,
 } from "@/components/ui";
-import {
-  appliesToOptions,
-  countsOptions,
-  funderOptions,
-  typeOptions,
-  vendorOptions,
-} from "@/features/admin/campaigns/data/campaigns";
+import { createCampaign } from "@/features/admin/campaigns/actions";
+import type { VendorOption } from "@/features/admin/campaigns/api";
+import { MULTIPLIER, typeOptions } from "@/features/admin/campaigns/types";
 
-type Errors = Partial<Record<"name" | "description" | "ends" | "starts" | "budget", string>>;
+type Errors = Partial<Record<"name" | "description" | "ends" | "starts" | "budget" | "form" | "vendor", string>>;
 
 const longDay = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
-export function CampaignForm() {
+export function CampaignForm({ vendors }: { vendors: VendorOption[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [type, setType] = useState("Double miles");
-  const [counts, setCounts] = useState("Bookings");
   const [description, setDescription] = useState("");
-  const [appliesTo, setAppliesTo] = useState("One vendor");
-  const [vendor, setVendor] = useState("Emirates");
+  const [vendorId, setVendorId] = useState(vendors[0]?.id ?? "");
+  const vendor = vendors.find((v) => v.id === vendorId)?.name ?? "";
   const [starts, setStarts] = useState("2026-11-01");
   const [ends, setEnds] = useState("2026-11-30");
-  const [funder, setFunder] = useState("Emirates");
   const [budget, setBudget] = useState("");
   const [errors, setErrors] = useState<Errors>({});
-  const [created, setCreated] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
 
-  const { pending, run } = usePending();
+  const [pending, start] = useTransition();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const next: Errors = {};
@@ -56,7 +50,22 @@ export function CampaignForm() {
     const b = Number(budget.replace(/[€,\s]/g, ""));
     if (!budget.trim() || !(b > 0)) next.budget = "A campaign cannot go live without a budget.";
     setErrors(next);
-    if (Object.keys(next).length === 0) run(() => setCreated(true));
+    if (!vendorId) next.vendor = "Choose a vendor.";
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    start(async () => {
+      const res = await createCampaign({
+        supplier: vendorId,
+        title: name.trim(),
+        description: description.trim(),
+        multiplier: MULTIPLIER[type] ?? 2,
+        startsAt: starts,
+        endsAt: ends,
+        budgetEurMinor: Math.round(b * 100),
+      });
+      if (res.ok) setCreated(res.data.id);
+      else setErrors({ form: res.error });
+    });
   };
 
   return (
@@ -87,7 +96,6 @@ export function CampaignForm() {
                 </Field>
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <SelectField size="lg" label="Type" value={type} options={typeOptions} onChange={(e) => setType(e.target.value)} />
-                  <SelectField size="lg" label="What counts" value={counts} options={countsOptions} onChange={(e) => setCounts(e.target.value)} />
                 </div>
                 <Field label="Description" error={errors.description}>
                   <Textarea
@@ -102,14 +110,14 @@ export function CampaignForm() {
 
             <Panel title="Scope and funding" subtitle="A campaign cannot go live without a funder and a budget">
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <SelectField size="lg" label="Applies to" value={appliesTo} options={appliesToOptions} onChange={(e) => setAppliesTo(e.target.value)} />
                 <SelectField
                   size="lg"
                   label="Vendor"
-                  value={vendor}
-                  options={vendorOptions}
-                  disabled={appliesTo !== "One vendor"}
-                  onChange={(e) => setVendor(e.target.value)}
+                  hint="Charged for the extra miles"
+                  error={errors.vendor}
+                  value={vendorId}
+                  options={vendors.map((v) => ({ value: v.id, label: v.name }))}
+                  onChange={(e) => setVendorId(e.target.value)}
                 />
                 <Field label="Starts" error={errors.starts}>
                   <Input size="lg"
@@ -129,14 +137,6 @@ export function CampaignForm() {
                     onChange={(e) => setEnds(e.target.value)}
                   />
                 </Field>
-                <SelectField
-                  size="lg"
-                  label="Funded by"
-                  hint="Charged to their balance"
-                  value={funder}
-                  options={funderOptions}
-                  onChange={(e) => setFunder(e.target.value)}
-                />
                 <Field label="Budget" error={errors.budget} hint="Campaign stops when spent">
                   <Input size="lg"
                     value={budget}
@@ -151,6 +151,11 @@ export function CampaignForm() {
           </div>
 
           <div className="flex flex-col gap-4">
+            {errors.form && (
+              <Callout tone="error" title="Could not create the campaign">
+                {errors.form}
+              </Callout>
+            )}
             <Callout tone="info" title="Double the miles, not the booking">
               A €1,000 Emirates booking at 0.5% normally issues 37 miles. Under this campaign it
               issues 75. The extra 38 comes out of the campaign budget, not the commission.
@@ -167,9 +172,9 @@ export function CampaignForm() {
         <SuccessModal
           width={460}
           title="Campaign created"
-          body={`${name.trim()} starts on ${longDay(starts)}. ${funder} will be charged for the extra miles as they are issued.`}
+          body={`${name.trim()} starts on ${longDay(starts)}. ${vendor} will be charged for the extra miles as they are issued.`}
           secondary="View campaign"
-          onSecondary={() => router.push("/campaigns/c1")}
+          onSecondary={() => router.push(`/campaigns/${created}`)}
           onDone={() => router.push("/campaigns")}
         />
       )}

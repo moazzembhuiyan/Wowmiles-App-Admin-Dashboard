@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, SlidersHorizontal, UserPlus } from "lucide-react";
 import {
@@ -15,27 +15,24 @@ import {
 } from "@/components/ui";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { cn } from "@/lib/cn";
-import {
-  STATUSES,
-  tickets as seed,
-  ticketCounts,
-  type AgeTone,
-  type Ticket,
-  type TicketStatus,
-} from "@/features/admin/support/data/support";
+import { resolveTicket } from "@/features/admin/support/actions";
+import { updateTicket } from "@/features/admin/support/actions";
+import { STATUSES, type AgeTone, type Owner, type Ticket, type TicketCounts, type TicketStatus } from "@/features/admin/support/types";
 import { AssignTicketDialog } from "./assign-ticket-dialog";
 
 const PAGE_SIZE = 6;
 
 const AGE_TONE: Record<AgeTone, PillTone> = { amber: "warning", red: "error", green: "success" };
 
-export function TicketList() {
+export function TicketList({ tickets, counts: ticketCounts, owners }: { tickets: Ticket[]; counts: TicketCounts; owners: Owner[] }) {
+  const [, startTransition] = useTransition();
+  const [error, setError] = useState("");
   const router = useRouter();
   const { search } = useGlobalSearch();
   const [status, setStatus] = useState<TicketStatus>("Open");
   const [onlyUnassigned, setOnlyUnassigned] = useState(false);
   const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<Ticket[]>(seed);
+  const rows = tickets;
   const [assigning, setAssigning] = useState<Ticket | null>(null);
 
   const filtered = useMemo(() => {
@@ -44,12 +41,15 @@ export function TicketList() {
       (t) =>
         t.status === status &&
         (!onlyUnassigned || t.owner === "Unassigned") &&
-        (!q || [t.subject, t.id, t.from, t.about, t.owner].some((v) => v.toLowerCase().includes(q))),
+        (!q || [t.subject, t.ref, t.from, t.about, t.owner].some((v) => v.toLowerCase().includes(q))),
     );
   }, [rows, status, onlyUnassigned, search]);
 
-  const patch = (id: string, changes: Partial<Ticket>) =>
-    setRows((r) => r.map((t) => (t.id === id ? { ...t, ...changes } : t)));
+  const resolve = (id: string) =>
+    startTransition(async () => {
+      const res = await resolveTicket(id);
+      setError(res.ok ? "" : res.error);
+    });
 
   const tabs = STATUSES.map((s) => ({
     key: s,
@@ -58,7 +58,7 @@ export function TicketList() {
   }));
 
   const columns: Column<Ticket>[] = [
-    { header: "Subject", cell: (t) => <PrimaryCell title={t.subject} sub={t.id} href={`/support/${t.id}`} />, className: "min-w-[260px]" },
+    { header: "Subject", cell: (t) => <PrimaryCell title={t.subject} sub={t.ref} href={`/support/${t.id}`} />, className: "min-w-[260px]" },
     { header: "From", cell: (t) => t.from, className: "whitespace-nowrap text-ink-tertiary" },
     { header: "About", cell: (t) => t.about, className: "whitespace-nowrap text-ink-tertiary" },
     { header: "Raised", cell: (t) => t.raised, className: "whitespace-nowrap text-ink-tertiary" },
@@ -71,7 +71,7 @@ export function TicketList() {
       { label: "Assign", icon: UserPlus, onClick: () => setAssigning(t) },
     ];
     if (t.status !== "Resolved") {
-      items.push({ label: "Mark resolved", icon: CheckCircle2, onClick: () => patch(t.id, { status: "Resolved" }) });
+      items.push({ label: "Mark resolved", icon: CheckCircle2, onClick: () => resolve(t.id) });
     }
     return items;
   }
@@ -105,6 +105,11 @@ export function TicketList() {
         </button>
       </div>
 
+      {error && (
+        <p role="alert" className="text-[14px] text-error-ink">
+          {error}
+        </p>
+      )}
       <DataTable
         columns={columns}
         rows={filtered}
@@ -117,9 +122,12 @@ export function TicketList() {
 
       <AssignTicketDialog
         ticket={assigning}
+        owners={owners}
         onClose={() => setAssigning(null)}
-        onAssign={(owner, nextStatus) => {
-          if (assigning) patch(assigning.id, { owner: owner.split(" · ")[0], status: nextStatus });
+        onAssign={async (change) => {
+          if (!assigning) return;
+          const res = await updateTicket(assigning.id, change);
+          setError(res.ok ? "" : res.error);
           setAssigning(null);
         }}
       />

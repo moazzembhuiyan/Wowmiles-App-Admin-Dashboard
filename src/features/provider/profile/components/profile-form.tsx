@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import { Button, Callout, ConfirmModal, FormFrame, useToast } from "@/components/ui";
-import { initialProfile, type ProfileErrors, type ProfileForm as Form } from "@/features/provider/profile/data/profile";
+import type { AccountRow, ProfileErrors, ProfileForm as Form } from "@/features/provider/profile/data/profile";
+import { saveProfile } from "@/features/provider/profile/actions";
 import { isDirty, validateProfile } from "@/features/provider/profile/data/validation";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { AccountCard } from "./account-card";
 import { CompanyCard } from "./company-card";
 import { ContactCard } from "./contact-card";
 
-export function ProfileForm() {
+export function ProfileForm({ initial, account }: { initial: Form; account: AccountRow[] }) {
   const { toast, show } = useToast();
-  const [saved, setSaved] = useState<Form>(initialProfile);
-  const [form, setForm] = useState<Form>(initialProfile);
+  const [saved, setSaved] = useState<Form>(initial);
+  const [form, setForm] = useState<Form>(initial);
+  const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
@@ -24,12 +26,17 @@ export function ProfileForm() {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const save = () => {
+  const save = async () => {
     const next = validateProfile(form);
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    setSaved(form);
-    show("Company profile saved");
+    setPending(true);
+    const result = await saveProfile(form);
+    setPending(false);
+    if (result.ok) {
+      setSaved(form);
+      show("Company profile saved");
+    } else show(result.error);
   };
 
   const discard = () => {
@@ -46,7 +53,7 @@ export function ProfileForm() {
           <Button size="lg" disabled={!dirty} onClick={() => setConfirmingDiscard(true)}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" disabled={!dirty} onClick={save}>
+          <Button size="lg" variant="primary" disabled={!dirty} pending={pending} onClick={save}>
             Save changes
           </Button>
         </>
@@ -62,7 +69,7 @@ export function ProfileForm() {
             Agents can call you directly, but miles can only be spent through a redemption in WowMiles. An off-platform
             booking earns nothing for either of you.
           </Callout>
-          <AccountCard />
+          <AccountCard rows={account} />
         </div>
       </div>
       <ConfirmModal

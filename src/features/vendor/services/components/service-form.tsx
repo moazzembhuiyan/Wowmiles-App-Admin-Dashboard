@@ -1,7 +1,6 @@
 "use client";
 
-import { usePending } from "@/lib/use-pending";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   BackLink,
@@ -26,7 +25,8 @@ import {
   type ServiceErrors,
   type ServiceValues,
 } from "../data/service-form";
-import { DESTINATION_OPTIONS, SERVICE_TYPES, type Service } from "../data/services";
+import { SERVICE_TYPES, type Service } from "../data/services";
+import { saveService } from "../actions";
 import { EarningPanel } from "./earning-panel";
 
 const PAIR = "grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2";
@@ -51,26 +51,30 @@ export function ServiceForm({ service }: { service?: Service }) {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const text = (key: "name" | "code" | "availableFrom" | "availableUntil", extra?: { type?: string; placeholder?: string }) => (
+  const text = (key: "name" | "code" | "destinations" | "availableFrom" | "availableUntil", extra?: { type?: string; placeholder?: string }) => (
     <Input {...extra} value={values[key]} invalid={!!errors[key]} onChange={(e) => set(key, e.target.value)} />
   );
 
-  function saveDraft() {
-    const found = validateDraft(values, service?.id);
+  const [pending, startTransition] = useTransition();
+  const [createdId, setCreatedId] = useState<string | null>(service?.id ?? null);
+
+  function persist(found: ServiceErrors, submit: boolean, done: () => void) {
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    setSaved(values);
-    show("Draft saved");
+    startTransition(async () => {
+      const result = await saveService(createdId, values, submit);
+      if (!result.ok) return show(result.error);
+      setCreatedId(result.data);
+      setSaved(values);
+      done();
+    });
   }
 
-  const { pending, run } = usePending();
-  function submit() {
-    const found = validateSubmission(values, service?.id);
-    setErrors(found);
-    if (Object.keys(found).length === 0) run(() => setSubmitted(true));
-  }
+  const saveDraft = () => persist(validateDraft(values), false, () => show("Draft saved"));
+  const submit = () => persist(validateSubmission(values), !service || service.status === "Draft", () => setSubmitted(true));
 
   function addAnother() {
+    setCreatedId(null);
     setValues(EMPTY_SERVICE);
     setSaved(EMPTY_SERVICE);
     setSubmitted(false);
@@ -79,9 +83,9 @@ export function ServiceForm({ service }: { service?: Service }) {
   const actions = (
     <>
       <Button onClick={() => (dirty ? setDiscarding(true) : router.push(LIST_HREF))}>Cancel</Button>
-      {!service && <Button onClick={saveDraft}>Save as draft</Button>}
-      <Button variant="primary" pending={pending} disabled={!dirty && !!service} onClick={submit}>
-        {service ? "Save changes" : "Submit for review"}
+      {(!service || service.status === "Draft") && <Button disabled={pending} onClick={saveDraft}>Save as draft</Button>}
+      <Button variant="primary" pending={pending} disabled={!dirty && !!service && service.status !== "Draft"} onClick={submit}>
+        {service && service.status !== "Draft" ? "Save changes" : "Submit for review"}
       </Button>
     </>
   );
@@ -103,16 +107,10 @@ export function ServiceForm({ service }: { service?: Service }) {
               </div>
               <div className={PAIR}>
                 <SelectField label="Type" value={values.type} options={[...SERVICE_TYPES]} onChange={(e) => set("type", e.target.value as ServiceValues["type"])} />
-                <SelectField label="Destinations" value={values.destinations} options={DESTINATION_OPTIONS} onChange={(e) => set("destinations", e.target.value)} />
+                <Field label="Destinations" hint="Airport codes or places, separated by commas">
+                  {text("destinations", { placeholder: "e.g. DXB, LHR" })}
+                </Field>
               </div>
-              <Field label="What agents see" error={errors.description}>
-                <Textarea
-                  value={values.description}
-                  invalid={!!errors.description}
-                  placeholder="Describe what is included, in one or two lines."
-                  onChange={(e) => set("description", e.target.value)}
-                />
-              </Field>
             </Panel>
             <Panel title="Terms" bodyClassName="flex flex-col gap-4">
               <div className={PAIR}>
@@ -123,7 +121,7 @@ export function ServiceForm({ service }: { service?: Service }) {
                   {text("availableUntil", { type: "date" })}
                 </Field>
               </div>
-              <Field label="Conditions">
+              <Field label="Terms and conditions">
                 <Textarea
                   value={values.conditions}
                   placeholder="Anything agents must know before booking."
@@ -150,7 +148,7 @@ export function ServiceForm({ service }: { service?: Service }) {
         title={service ? "Changes saved" : "Submitted for review"}
         body={
           service
-            ? `${values.name} was updated. Beverly will review the changes before they go live.`
+            ? `${values.name} was updated. Beverly reviews material changes before they go live.`
             : `${values.name} is now in Pending review. You will be told as soon as Beverly approves it.`
         }
         secondary={service ? "View service" : "Add another"}

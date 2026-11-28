@@ -1,25 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { Button, ConfirmModal, FormFrame, SplitLayout, useToast } from "@/components/ui";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
-import {
-  TEMPLATE_CSV,
-  TEMPLATE_FILENAME,
-  checkFile,
-  parseSheet,
-  summarize,
-  type ImportRow,
-  type ImportSummary,
-} from "../data/import-sheet";
+import { importServices, type ImportOutcome } from "../actions";
+import { TEMPLATE_CSV, TEMPLATE_FILENAME, checkFile, type ImportRow, type ImportSummary } from "../data/import-sheet";
 import { ImportAside } from "./import-aside";
 import { ImportDropzone } from "./import-dropzone";
 import { ImportPreview } from "./import-preview";
 import { ImportResult } from "./import-result";
 
-type Loaded = { name: string; rows: ImportRow[] };
+type Loaded = { name: string; csv: string; rows: ImportRow[]; invalid: number };
 
 function downloadTemplate() {
   const url = URL.createObjectURL(new Blob([TEMPLATE_CSV], { type: "text/csv" }));
@@ -28,7 +21,17 @@ function downloadTemplate() {
   URL.revokeObjectURL(url);
 }
 
-/** Client-side CSV import: pick or drop a file, review what would happen, confirm. Nothing is sent anywhere. */
+const toRows = (outcome: ImportOutcome): ImportRow[] =>
+  outcome.rows.map((r) => ({
+    line: r.line,
+    name: r.name,
+    code: r.code,
+    type: r.type,
+    outcome: r.ok ? "new" : "fix",
+    issue: r.ok ? undefined : r.errors.join(", ") || "invalid row",
+  }));
+
+/** CSV import: pick or drop a file, the backend checks it (dry run), confirm to create the valid rows as drafts. */
 export function ServiceImport() {
   const router = useRouter();
   const { toast, show } = useToast();
@@ -36,25 +39,41 @@ export function ServiceImport() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportSummary | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [pending, startTransition] = useTransition();
 
   useUnsavedWarning(loaded !== null && result === null);
 
   async function readFile(file: File) {
     const problem = checkFile(file);
-    const parsed = problem ? null : parseSheet(await file.text());
-    if (parsed?.ok) {
-      setError(null);
-      setLoaded({ name: file.name, rows: parsed.rows });
-    } else {
+    if (problem) {
       setLoaded(null);
-      setError(problem ?? (parsed && !parsed.ok ? parsed.error : null));
+      return setError(problem);
     }
+    const csv = await file.text();
+    startTransition(async () => {
+      const preview = await importServices(csv, true);
+      if (!preview.ok) {
+        setLoaded(null);
+        return setError(preview.error);
+      }
+      setError(null);
+      setLoaded({ name: file.name, csv, rows: toRows(preview.data), invalid: preview.data.invalid });
+    });
   }
 
   const clear = () => {
     setLoaded(null);
     setError(null);
   };
+
+  function confirmImport() {
+    if (!loaded) return;
+    startTransition(async () => {
+      const done = await importServices(loaded.csv, false);
+      if (!done.ok) return show(done.error);
+      setResult({ created: done.data.created ?? done.data.valid, skipped: done.data.invalid });
+    });
+  }
 
   if (result) {
     return (
@@ -70,8 +89,7 @@ export function ServiceImport() {
     );
   }
 
-  const summary = loaded ? summarize(loaded.rows) : null;
-  const importable = summary ? summary.created + summary.updated : 0;
+  const importable = loaded ? loaded.rows.length - loaded.invalid : 0;
 
   const actions = (
     <>
@@ -84,7 +102,7 @@ export function ServiceImport() {
         <Download size={16} /> Download template
       </Button>
       <Button onClick={() => (loaded ? setLeaving(true) : router.push("/vendor/services"))}>Cancel</Button>
-      <Button variant="primary" disabled={importable === 0} onClick={() => summary && setResult(summary)}>
+      <Button variant="primary" pending={pending} disabled={importable === 0} onClick={confirmImport}>
         {importable > 0 ? `Import ${importable} ${importable === 1 ? "service" : "services"}` : "Import services"}
       </Button>
     </>
@@ -93,7 +111,7 @@ export function ServiceImport() {
   return (
     <>
       <FormFrame actions={actions}>
-        <SplitLayout aside={<ImportAside problems={summary?.skipped ?? 0} />}>
+        <SplitLayout aside={<ImportAside problems={loaded?.invalid ?? 0} />}>
           <ImportDropzone
             loaded={loaded && { name: loaded.name, rowCount: loaded.rows.length }}
             error={error}

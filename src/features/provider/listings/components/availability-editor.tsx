@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Button, ConfirmModal, FormFrame, useToast } from "@/components/ui";
-import { defaultAvailability, formatRange, type Availability, type BlockedDate } from "../data/availability";
+import { formatRange, type Availability, type BlockedDate } from "../data/availability";
+import { saveAvailability } from "../actions";
 import { BlockDateModal } from "./block-date-modal";
 import { BlockedDatesCard } from "./blocked-dates-card";
 import { MonthSummary } from "./month-summary";
@@ -11,14 +12,16 @@ import { WeekCard, type WeekErrors } from "./week-card";
 function validate(a: Availability): WeekErrors {
   const errors: WeekErrors = {};
   if (a.days.length === 0) errors.days = "Pick at least one day.";
-  if (!a.departure) errors.departure = "Set a departure time.";
-  if (!Number.isInteger(a.places) || a.places < 1) errors.places = "Enter a whole number of places, 1 or more.";
+  if (a.places !== null && (!Number.isInteger(a.places) || a.places < 1 || a.places > 1000)) {
+    errors.places = "Enter a whole number from 1 to 1000, or leave it empty for no limit.";
+  }
   return errors;
 }
 
-export function AvailabilityEditor() {
-  const [saved, setSaved] = useState<Availability>(defaultAvailability);
-  const [value, setValue] = useState<Availability>(defaultAvailability);
+export function AvailabilityEditor({ initial }: { initial: Availability }) {
+  const [saved, setSaved] = useState<Availability>(initial);
+  const [value, setValue] = useState<Availability>(initial);
+  const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<WeekErrors>({});
   const [blocking, setBlocking] = useState(false);
   const [unblocking, setUnblocking] = useState<BlockedDate | null>(null);
@@ -26,7 +29,7 @@ export function AvailabilityEditor() {
 
   const dirty = JSON.stringify(value) !== JSON.stringify(saved);
 
-  const change = <K extends "days" | "departure" | "places" | "noticeHours">(key: K, next: Availability[K]) => {
+  const change = <K extends "days" | "places" | "noticeHours">(key: K, next: Availability[K]) => {
     setValue((v) => ({ ...v, [key]: next }));
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
@@ -44,12 +47,17 @@ export function AvailabilityEditor() {
     show(`${formatRange(block.from, block.to)} reopened. Save to publish it.`);
   };
 
-  const save = () => {
+  const save = async () => {
     const found = validate(value);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    setSaved(value);
-    show("Availability saved");
+    setPending(true);
+    const result = await saveAvailability(value);
+    setPending(false);
+    if (result.ok) {
+      setSaved(value);
+      show("Availability saved");
+    } else show(result.error);
   };
 
   return (
@@ -58,7 +66,7 @@ export function AvailabilityEditor() {
         <>
           {dirty && <span className="mr-auto text-[14px] text-ink-tertiary">You have unsaved changes</span>}
           <Button onClick={() => setBlocking(true)}>Block a date</Button>
-          <Button variant="primary" disabled={!dirty} onClick={save}>
+          <Button variant="primary" disabled={!dirty} pending={pending} onClick={save}>
             Save changes
           </Button>
         </>

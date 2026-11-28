@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { newKey } from "@/features/admin/new-key";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle, Select } from "@/components/ui";
-import type { Attendee } from "@/features/admin/events/data/events";
+import type { Attendee } from "@/features/admin/events/types";
 import { euro, MILE_VALUE } from "@/features/admin/events/data/format";
 
-const DEFAULT_MILES = "200";
 
 type AwardMilesModalProps = {
   sponsor: string;
@@ -15,23 +15,37 @@ type AwardMilesModalProps = {
   /** Remaining sponsor budget in euro. */
   budgetLeft: number;
   onClose: () => void;
-  onAward: (agentId: string, miles: number) => void;
+  award: { min: number; max: number; step: number };
+  /** Resolves to an error message, or null on success. */
+  onAward: (agentId: string, miles: number, reason: string, idempotencyKey: string) => Promise<string | null>;
 };
 
 /** Mount only while open; remounting resets the form. */
-export function AwardMilesModal({ sponsor, candidates, initialId, budgetLeft, onClose, onAward }: AwardMilesModalProps) {
+export function AwardMilesModal({ sponsor, candidates, initialId, budgetLeft, award, onClose, onAward }: AwardMilesModalProps) {
   const [agentId, setAgentId] = useState(initialId ?? "");
-  const [miles, setMiles] = useState(DEFAULT_MILES);
+  const [miles, setMiles] = useState(String(award.min));
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [key] = useState(newKey);
   const [error, setError] = useState("");
 
-  const submit = () => {
+  const fixed = award.min === award.max;
+  const hint = fixed
+    ? `Fixed at ${award.min.toLocaleString("en-GB")} miles`
+    : `${award.min.toLocaleString("en-GB")} to ${award.max.toLocaleString("en-GB")}, in steps of ${award.step}`;
+
+  const submit = async () => {
     const n = Number(miles);
     if (!agentId) return setError("Choose an agent to award.");
-    if (!Number.isInteger(n) || n < 100 || n > 1000 || n % 100 !== 0) {
-      return setError("Enter 100 to 1,000 miles, in steps of 100.");
+    if (!Number.isInteger(n) || n < award.min || n > award.max || (n - award.min) % award.step !== 0) {
+      return setError(`Enter ${hint.toLowerCase()}.`);
     }
-    if (n * MILE_VALUE > budgetLeft) return setError(`This award is over the remaining budget of ${euro(budgetLeft)}.`);
-    onAward(agentId, n);
+    if (!reason.trim()) return setError("Add a reason for this award.");
+    if (budgetLeft > 0 && n * MILE_VALUE > budgetLeft) return setError(`This award is over the remaining budget of ${euro(budgetLeft)}.`);
+    setPending(true);
+    const err = await onAward(agentId, n, reason.trim(), key);
+    setPending(false);
+    if (err) setError(err);
   };
 
   return (
@@ -51,7 +65,7 @@ export function AwardMilesModal({ sponsor, candidates, initialId, budgetLeft, on
               ))}
             </Select>
           </Field>
-          <Field label="Miles" hint="100 to 1,000, in steps of 100" error={error}>
+          <Field label="Miles" hint={hint}>
             <Input
               size="lg"
               invalid={!!error}
@@ -63,13 +77,24 @@ export function AwardMilesModal({ sponsor, candidates, initialId, budgetLeft, on
               }}
             />
           </Field>
+          <Field label="Reason" hint="Recorded in the audit log" error={error}>
+            <Input
+              size="lg"
+              invalid={!!error}
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setError("");
+              }}
+            />
+          </Field>
         </div>
       )}
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" disabled={candidates.length === 0} onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} disabled={candidates.length === 0} onClick={submit}>
           Award miles
         </Button>
       </ModalActions>

@@ -1,30 +1,60 @@
-import { DEFAULT_ADMIN_ROLE, canViewPath, isAdminRole } from "@/features/auth/permissions";
+import { canViewPath, DEFAULT_ADMIN_ROLE } from "@/features/auth/permissions";
 import { NextResponse, type NextRequest } from "next/server";
-import { ADMIN_ROLE_COOKIE, SESSION_COOKIE, isPublicPath, isRole, roleForPath, roleHome } from "@/features/auth/roles";
+import { refreshTokens } from "@/features/auth/backend";
+import { SESSION_COOKIE, isPublicPath, roleForPath, roleHome } from "@/features/auth/roles";
+import { cookieOptions, openSession, sealSession } from "@/features/auth/session-token";
 
-/** Route guard: signed-out users go to /login; signed-in users stay inside their own portal. */
-export function proxy(request: NextRequest) {
+/** Refresh when the access token has less than this many seconds left. */
+const REFRESH_WINDOW_S = 30;
+
+/**
+ * Route guard. The role and admin role come from the encrypted session cookie, never from anything
+ * the browser can set. Signed-out users go to /login; signed-in users stay inside their own portal.
+ */
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const cookie = request.cookies.get(SESSION_COOKIE)?.value;
-  const role = isRole(cookie) ? cookie : null;
+  // Session maintenance routes decide for themselves.
+  if (pathname.startsWith("/session/")) return NextResponse.next();
 
-  if (!role) {
-    if (isPublicPath(pathname)) return NextResponse.next();
-    return NextResponse.redirect(new URL("/login", request.url));
+  let session = await openSession(request.cookies.get(SESSION_COOKIE)?.value);
+  let rotated: string | null = null;
+
+  if (session && session.accessExp - Date.now() / 1000 < REFRESH_WINDOW_S) {
+    const fresh = await refreshTokens(session);
+    if (fresh) {
+      session = fresh;
+      rotated = await sealSession(fresh);
+      request.cookies.set(SESSION_COOKIE, rotated);
+    } else {
+      session = null;
+    }
   }
 
-  if (pathname === "/login") {
-    return NextResponse.redirect(new URL(roleHome[role], request.url));
+  const redirect = (to: string) => {
+    const res = NextResponse.redirect(new URL(to, request.url));
+    if (!session && request.cookies.has(SESSION_COOKIE)) res.cookies.delete(SESSION_COOKIE);
+    return res;
+  };
+
+  if (!session) {
+    if (isPublicPath(pathname)) {
+      const res = NextResponse.next();
+      if (request.cookies.has(SESSION_COOKIE)) res.cookies.delete(SESSION_COOKIE);
+      return res;
+    }
+    return redirect("/login");
   }
-  if (!isPublicPath(pathname) && roleForPath(pathname) !== role) {
-    return NextResponse.redirect(new URL(roleHome[role], request.url));
-  }
-  if (role === "admin") {
-    const stored = request.cookies.get(ADMIN_ROLE_COOKIE)?.value;
-    const adminRole = isAdminRole(stored) ? stored : DEFAULT_ADMIN_ROLE;
-    if (!canViewPath(adminRole, pathname)) return NextResponse.redirect(new URL("/", request.url));
-  }
-  return NextResponse.next();
+
+  const { role } = session;
+  if (pathname === "/login") return redirect(roleHome[role]);
+  if (!isPublicPath(pathname) && roleForPath(pathname) !== role) return redirect(roleHome[role]);
+  if (role === "admin" && !canViewPath(session.adminRole ?? DEFAULT_ADMIN_ROLE, pathname)) return redirect("/");
+
+  const headers = new Headers(request.headers);
+  headers.set("x-wm-url", pathname + request.nextUrl.search);
+  const res = NextResponse.next({ request: { headers } });
+  if (rotated) res.cookies.set(SESSION_COOKIE, rotated, cookieOptions(session.refreshExp));
+  return res;
 }
 
 export const config = {

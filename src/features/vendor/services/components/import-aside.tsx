@@ -1,5 +1,5 @@
 import { Callout, Card, DetailRow } from "@/components/ui";
-import { REQUIRED_COLUMNS } from "../data/import-sheet";
+import { OPTIONAL_COLUMNS, REQUIRED_COLUMNS } from "../data/import-sheet";
 
 const HINTS = ["Required", "Required · must be unique", "Flight, Add-on or Contract", "Required"];
 
@@ -11,7 +11,10 @@ export function ImportAside({ problems }: { problems: number }) {
         <h2 className="text-[20px] font-semibold leading-7 tracking-[-0.2px] text-ink">Your file needs</h2>
         <div className="mt-2">
           {REQUIRED_COLUMNS.map((column, i) => (
-            <DetailRow key={column} label={column} sub={HINTS[i]} value={`Column ${String.fromCharCode(65 + i)}`} valueClassName="font-normal" />
+            <DetailRow key={column} label={column} sub={HINTS[i]} value="Required" valueClassName="font-normal" />
+          ))}
+          {OPTIONAL_COLUMNS.map((column) => (
+            <DetailRow key={column} label={column} sub={column === "destinations" ? "Separate with |" : "Optional"} value="Optional" valueClassName="font-normal" />
           ))}
         </div>
       </Card>

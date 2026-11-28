@@ -11,13 +11,24 @@ const RULES: UploadRules = {
 };
 
 /** Optional supporting document for a query. Reports the attached file's metadata upward. */
-export function EvidenceField({ value, onChange }: { value: FileMeta | null; onChange: (file: FileMeta | null) => void }) {
+export function EvidenceField({
+  value,
+  onChange,
+  onFile,
+}: {
+  value: FileMeta | null;
+  onChange: (file: FileMeta | null) => void;
+  /** Also hands over the raw file, for callers that upload it. */
+  onFile?: (file: File | null) => void;
+}) {
   const [error, setError] = useState<string>();
 
   const select = (file: File) => {
     const problem = validateUpload(file, RULES);
     setError(problem);
-    if (!problem) onChange({ name: file.name, size: file.size });
+    if (problem) return;
+    onChange({ name: file.name, size: file.size });
+    onFile?.(file);
   };
 
   return (
@@ -28,6 +39,7 @@ export function EvidenceField({ value, onChange }: { value: FileMeta | null; onC
         onClear={() => {
           setError(undefined);
           onChange(null);
+          onFile?.(null);
         }}
         accept=".pdf,.png,.jpg,.jpeg"
         placeholder="Attach a booking confirmation or report"

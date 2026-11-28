@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { REVERSAL_TABS, type ReversalTab } from "@/features/admin/bookings/types";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
   DataTable,
@@ -14,20 +15,16 @@ import {
   type Column,
   type PillTone,
 } from "@/components/ui";
-import {
-  reversals,
-  reversalTabs,
-  type Reversal,
-  type ReversalStatus,
-} from "@/features/admin/bookings/data/booking";
+import { processReversal } from "@/features/admin/bookings/actions";
+import type { Reversal, ReversalStatus } from "@/features/admin/bookings/types";
 import { BackLink, WarningBanner } from "./booking-parts";
 import { MobileSearch } from "./mobile-search";
 import { money, ReversalDialog } from "./reversal-dialog";
 
-type Tab = (typeof reversalTabs)[number]["label"];
+type Tab = "To process" | "Partly recovered" | "Completed";
+const TABS: Tab[] = ["To process", "Partly recovered", "Completed"];
 
 const ALL_SUPPLIERS = "All suppliers";
-const SUPPLIER_OPTIONS = [ALL_SUPPLIERS, ...Array.from(new Set(reversals.map((r) => r.supplier))).sort()];
 
 const statusTone: Record<ReversalStatus, PillTone> = {
   "To process": "error",
@@ -36,28 +33,24 @@ const statusTone: Record<ReversalStatus, PillTone> = {
   Completed: "success",
 };
 
-/** "Nothing to recover" reversals still need processing, so they sit under "To process". */
-const tabOf = (status: ReversalStatus): Tab => (status === "Nothing to recover" ? "To process" : status);
-
-/** Tab badges show the ledger-wide totals, adjusted by processing done in this session. */
-const initialCounts = Object.fromEntries(
-  reversalTabs.map((t) => [t.label, reversals.filter((r) => tabOf(r.status) === t.label).length]),
-) as Record<Tab, number>;
+const TAB_OF = Object.fromEntries(Object.entries(REVERSAL_TABS).map(([k, v]) => [v, k])) as Record<Tab, ReversalTab>;
 
 const columns: Column<Reversal>[] = [
-  { header: "Reservation", cell: (r) => <PrimaryCell title={r.id} sub={r.agency} /> },
+  { header: "Reservation", cell: (r) => <PrimaryCell title={r.ref} sub={r.agency} /> },
   { header: "Supplier", cell: (r) => r.supplier, className: "text-ink-tertiary" },
   { header: "Miles issued", cell: (r) => r.issued, className: "text-ink-tertiary" },
-  { header: "Still unspent", cell: (r) => r.unspent, className: "text-ink-tertiary" },
+  { header: "Taken back", cell: (r) => r.unspent, className: "text-ink-tertiary" },
   { header: "Credit to supplier", cell: (r) => money(r.credit), className: "text-ink-tertiary" },
   { header: "Status", cell: (r) => <Pill tone={statusTone[r.status]}>{r.status}</Pill> },
 ];
 
-export function ReversalList() {
+export function ReversalList({ tab: tabKey, reversals: rows, counts }: { tab: ReversalTab; reversals: Reversal[]; counts: Record<Tab, number> }) {
+  const SUPPLIER_OPTIONS = useMemo(
+    () => [ALL_SUPPLIERS, ...Array.from(new Set(rows.map((r) => r.supplier))).sort()],
+    [rows],
+  );
   const { search } = useGlobalSearch();
-  const [tab, setTab] = useState<Tab>("To process");
-  const [rows, setRows] = useState<Reversal[]>(reversals);
-  const [page, setPage] = useState(1);
+  const tab: Tab = REVERSAL_TABS[tabKey];
   const [supplier, setSupplier] = useState(ALL_SUPPLIERS);
   const [viewing, setViewing] = useState<Reversal | null>(null);
   const { toast, show } = useToast();
@@ -66,20 +59,17 @@ export function ReversalList() {
     const q = search.trim().toLowerCase();
     return rows.filter(
       (r) =>
-        tabOf(r.status) === tab &&
         (supplier === ALL_SUPPLIERS || r.supplier === supplier) &&
-        (!q || `${r.id} ${r.agency} ${r.supplier}`.toLowerCase().includes(q)),
+        (!q || `${r.ref} ${r.agency} ${r.supplier}`.toLowerCase().includes(q)),
     );
-  }, [rows, tab, supplier, search]);
+  }, [rows, supplier, search]);
 
-  const tabCount = ({ label, count }: (typeof reversalTabs)[number]) =>
-    count + rows.filter((r) => tabOf(r.status) === label).length - initialCounts[label];
-
-  const process = (r: Reversal) => {
-    const status: ReversalStatus = r.unspent < r.issued ? "Partly recovered" : "Completed";
-    setRows((all) => all.map((x) => (x.id === r.id ? { ...x, status } : x)));
+  const process = async (r: Reversal) => {
+    if (!r.shortfallId) return;
+    const res = await processReversal(r.shortfallId);
+    if (!res.ok) return show(res.error);
     setViewing(null);
-    show(`Reversal for ${r.id} processed. ${money(r.credit)} credited to ${r.supplier}.`);
+    show(`Reversal for ${r.ref} closed.`);
   };
 
   return (
@@ -91,20 +81,13 @@ export function ReversalList() {
         <PillTabs
           label="Reversal status"
           value={tab}
-          onChange={(key) => {
-            setTab(key as Tab);
-            setPage(1);
-          }}
-          tabs={reversalTabs.map((t) => ({ key: t.label, label: t.label, count: tabCount(t) }))}
+          tabs={TABS.map((t) => ({ key: t, label: t, count: counts[t], href: `/bookings/reversals?tab=${TAB_OF[t]}` }))}
         />
         <FilterMenu
           heading="Supplier"
           options={SUPPLIER_OPTIONS}
           value={supplier}
-          onChange={(value) => {
-            setSupplier(value);
-            setPage(1);
-          }}
+          onChange={setSupplier}
         />
       </div>
 
@@ -118,9 +101,7 @@ export function ReversalList() {
         rows={filtered}
         rowKey={(r) => r.id}
         empty="No reversals match"
-        noun="reversals"
-        paging={{ page, onChange: setPage, pageSize: 6 }}
-        actions={(r) => <RowActions onView={() => setViewing(r)} viewLabel={`View ${r.id}`} />}
+        actions={(r) => <RowActions onView={() => setViewing(r)} viewLabel={`View ${r.ref}`} />}
       />
 
       {viewing && <ReversalDialog reversal={viewing} onClose={() => setViewing(null)} onProcess={() => process(viewing)} />}

@@ -7,7 +7,7 @@ type MessageSupplierModalProps = {
   vendor: string;
   initialMessage: string;
   onClose: () => void;
-  onSend: () => void;
+  onSend: (body: string) => void;
 };
 
 /** Composes a message to the supplier's partner team. */
@@ -18,7 +18,7 @@ export function MessageSupplierModal({ vendor, initialMessage, onClose, onSend }
   const send = () => {
     if (!message.trim()) return setError("Write a message first.");
     setError("");
-    onSend();
+    onSend(message.trim());
   };
 
   return (

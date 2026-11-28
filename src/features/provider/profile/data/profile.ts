@@ -6,33 +6,34 @@ export type ProfileForm = {
   phone: string;
   email: string;
   website: string;
-  instagram: string;
-  hours: string;
 };
 
 export type ProfileErrors = Partial<Record<keyof ProfileForm, string>>;
 
 export const DESCRIPTION_LIMIT = 280;
 
-export const countries = ["United Arab Emirates", "Oman", "Qatar", "Saudi Arabia", "Bahrain", "Kuwait"];
+/** Country names shown in the form, mapped to the ISO codes the backend stores. */
+export const COUNTRY_CODES: Record<string, string> = {
+  "United Arab Emirates": "AE",
+  Oman: "OM",
+  Qatar: "QA",
+  "Saudi Arabia": "SA",
+  Bahrain: "BH",
+  Kuwait: "KW",
+  Portugal: "PT",
+  Spain: "ES",
+  France: "FR",
+  Italy: "IT",
+  Greece: "GR",
+  Turkey: "TR",
+  Egypt: "EG",
+  Jordan: "JO",
+  "United Kingdom": "GB",
+};
+
+export const countries = Object.keys(COUNTRY_CODES);
 
 /** Category is assigned by Beverly and cannot be edited by the provider. */
 export const providerCategory = "Experience provider";
 
-export const initialProfile: ProfileForm = {
-  tradingName: "Anantara Experiences",
-  city: "Dubai",
-  country: "United Arab Emirates",
-  description: "Desert, sea and spa experiences across Dubai, run by Anantara’s own guides.",
-  phone: "+971 4 567 8800",
-  email: "experiences@anantara.com",
-  website: "anantara.com/experiences",
-  instagram: "@anantaraexperiences",
-  hours: "Sunday to Thursday, 09:00 – 18:00 · Gulf Standard Time",
-};
-
-export const accountRows = [
-  { label: "Signed in as", sub: "Owner", value: "Layla Haddad" },
-  { label: "On WowMiles since", value: "Feb 2026" },
-  { label: "Listings live", sub: "Of 6 total", value: "4" },
-];
+export type AccountRow = { label: string; sub?: string; value: string };

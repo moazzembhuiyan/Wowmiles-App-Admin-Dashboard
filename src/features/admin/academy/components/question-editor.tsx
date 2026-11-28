@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Info, Plus, XCircle } from "lucide-react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
-import type { Question } from "@/features/admin/academy/data/academy";
+import type { Question } from "@/features/admin/academy/types";
 
 type Draft = { text: string; options: string[]; correct: number; explanation: string };
 

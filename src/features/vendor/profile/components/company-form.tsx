@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Button, Callout, ConfirmModal, FormFrame, useToast } from "@/components/ui";
-import { initialCompany, type CompanyCardProps, type CompanyErrors } from "@/features/vendor/profile/data/company";
+import { saveCompany } from "@/features/vendor/profile/actions";
+import type { CompanyCardProps, CompanyErrors, CompanyProfile } from "@/features/vendor/profile/data/company";
 import { isCompanyDirty, validateCompany } from "@/features/vendor/profile/data/company-validation";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { BookingCard } from "./booking-card";
@@ -12,10 +13,11 @@ import { LogoCard } from "./logo-card";
 import { ProfileTabs } from "./profile-tabs";
 
 /** Editable company profile with dirty tracking, validation and a sticky save bar. */
-export function CompanyForm() {
+export function CompanyForm({ initial }: { initial: CompanyProfile }) {
   const { toast, show } = useToast();
-  const [saved, setSaved] = useState(initialCompany);
-  const [form, setForm] = useState(initialCompany);
+  const [saved, setSaved] = useState(initial);
+  const [form, setForm] = useState(initial);
+  const [pending, startTransition] = useTransition();
   const [errors, setErrors] = useState<CompanyErrors>({});
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
@@ -31,8 +33,13 @@ export function CompanyForm() {
     const next = validateCompany(form);
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    setSaved(form);
-    show("Company profile saved");
+    startTransition(async () => {
+      const res = await saveCompany(form);
+      if (res.ok) {
+        setSaved(form);
+        show("Company profile saved");
+      } else show(res.error);
+    });
   };
 
   const discard = () => {
@@ -49,7 +56,7 @@ export function CompanyForm() {
           <Button size="lg" disabled={!dirty} onClick={() => setConfirmingDiscard(true)}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" disabled={!dirty} onClick={save}>
+          <Button size="lg" variant="primary" disabled={!dirty || pending} onClick={save}>
             Save changes
           </Button>
         </>

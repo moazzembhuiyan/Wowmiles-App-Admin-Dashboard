@@ -3,7 +3,7 @@
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button, DetailRow, Field, Modal, ModalActions, ModalTitle, Select } from "@/components/ui";
-import { nf, suspendReasons, type Consultant } from "@/features/admin/agencies/data/consultant";
+import { nf, suspendReasons, type Consultant } from "@/features/admin/agencies/consultant-types";
 
 type Props = {
   consultant: Consultant | null;

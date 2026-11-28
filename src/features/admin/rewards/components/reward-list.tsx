@@ -15,7 +15,8 @@ import {
   type Column,
   type PillTone,
 } from "@/components/ui";
-import { rewards as seed, type Reward, type RewardStatus } from "@/features/admin/rewards/data/rewards";
+import { archiveReward, duplicateReward, setRewardHidden } from "@/features/admin/rewards/actions";
+import type { Reward, RewardStatus } from "@/features/admin/rewards/types";
 import { RewardThumb } from "./reward-icon";
 import { RewardSidebar } from "./reward-sidebar";
 import { rewardTabs } from "./reward-tabs";
@@ -50,7 +51,7 @@ const columns: Column<Reward>[] = [
   { header: "Status", cell: (r) => <Pill tone={statusTone[r.status]}>{r.status}</Pill> },
 ];
 
-export function RewardList() {
+export function RewardList({ rewards: seed }: { rewards: Reward[] }) {
   const router = useRouter();
   const { search } = useGlobalSearch();
   const [items, setItems] = useState<Reward[]>(seed);
@@ -64,7 +65,9 @@ export function RewardList() {
     return q ? items.filter((r) => `${r.name} ${r.sub}`.toLowerCase().includes(q)) : items;
   }, [items, search]);
 
-  const duplicate = (r: Reward) => {
+  const duplicate = async (r: Reward) => {
+    const res = await duplicateReward(r.id);
+    if (!res.ok) return show(res.error);
     setItems((list) => {
       const i = list.findIndex((x) => x.id === r.id);
       const copy: Reward = { ...r, id: `${r.id}-copy-${Date.now()}`, name: `${r.name} (copy)`, status: "Draft", redeemed: 0 };
@@ -73,16 +76,20 @@ export function RewardList() {
     show(`${r.name} duplicated as a draft.`);
   };
 
-  const toggleHidden = (r: Reward) => {
+  const toggleHidden = async (r: Reward) => {
     const hidden = r.status === "Hidden";
+    const res = await setRewardHidden(r.id, !hidden);
+    if (!res.ok) return show(res.error);
     setItems((list) => list.map((x) => (x.id === r.id ? { ...x, status: hidden ? "Live" : "Hidden" } : x)));
     show(hidden ? `${r.name} is back in the catalogue.` : `${r.name} hidden from the catalogue.`);
   };
 
-  const confirmDelete = (r: Reward) => {
+  const confirmDelete = async (r: Reward) => {
+    const res = await archiveReward(r.id);
+    setDeleting(null);
+    if (!res.ok) return show(res.error);
     setItems((list) => list.filter((x) => x.id !== r.id));
     show(`${r.name} deleted.`);
-    setDeleting(null);
   };
 
   return (
@@ -128,7 +135,7 @@ export function RewardList() {
             { label: "Fulfilment", value: viewing.fulfilment },
             { label: "Mile price", value: `${viewing.miles.toLocaleString("en")} miles` },
             { label: "Our cost", value: money(viewing.cost) },
-            { label: "Stock", value: viewing.stock },
+            { label: "Stock", value: viewing.stock ?? "Unlimited" },
             { label: "Redeemed", value: viewing.redeemed },
             { label: "Status", value: viewing.status },
           ]}

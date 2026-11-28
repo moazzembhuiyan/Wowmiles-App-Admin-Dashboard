@@ -3,7 +3,7 @@
 import { Upload } from "lucide-react";
 import { Callout, Field, FormCard, Input, SelectField, Textarea, controlClass } from "@/components/ui";
 import { TabLayout } from "@/features/admin/academy/components/editor-parts";
-import { courseCategories, coursePartners } from "@/features/admin/academy/data/academy";
+import { courseCategories, coursePartners } from "@/features/admin/academy/types";
 
 export type CourseForm = {
   title: string;

@@ -22,7 +22,6 @@ import {
 import type { ReactNode } from "react";
 import { useAdminRole } from "@/features/auth/can";
 import { ADMIN_ROLE_LABEL, areaForPath, can } from "@/features/auth/permissions";
-import { demoUsers } from "@/features/auth/data/demo-users";
 import { AppShell } from "@/components/layout/app-shell";
 import type { PortalConfig } from "@/components/layout/portal-config";
 
@@ -76,9 +75,8 @@ const adminConfig: PortalConfig = {
 };
 
 /** Sidebar and user card follow the signed-in admin role; areas the role cannot open are hidden. */
-export function AdminShell({ children }: { children: ReactNode }) {
+export function AdminShell({ children, person }: { children: ReactNode; person?: { name: string; initials: string } }) {
   const role = useAdminRole();
-  const person = demoUsers.find((u) => u.adminRole === role);
   const config: PortalConfig = {
     ...adminConfig,
     navigation: adminConfig.navigation

@@ -1,5 +1,5 @@
 import { Card, Eyebrow } from "@/components/ui";
-import type { Metric } from "@/features/admin/dashboard/data/dashboard";
+import type { Metric } from "@/features/admin/dashboard/types";
 import { cn } from "@/lib/cn";
 
 export function MetricCard({ label, value, detail, tone }: Metric) {

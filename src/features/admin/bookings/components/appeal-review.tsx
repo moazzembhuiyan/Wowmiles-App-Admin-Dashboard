@@ -4,7 +4,8 @@ import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, FormActionBar, PageBody, StatCard, useToast } from "@/components/ui";
-import { eur, type Appeal } from "@/features/admin/bookings/data/booking";
+import { decideAppeal, requestAppealEvidence } from "@/features/admin/bookings/actions";
+import { eur, type Appeal } from "@/features/admin/bookings/types";
 import { EvidenceRequestModal } from "./evidence-request-modal";
 import { AppealDecisionModal, type AppealRuling } from "./appeal-decision-modal";
 import { AgentCase, DecisionOutcomes, SupplierCase } from "./appeal-evidence";
@@ -20,17 +21,16 @@ const decisionCopy: Record<Decision, string> = {
 };
 
 export function AppealReview({ appeal: a }: { appeal: Appeal }) {
-  const [decision, setDecision] = useState<Decision | null>(null);
+  const decision: Decision | null = a.decision;
   const [pending, setPending] = useState<AppealRuling | null>(null);
   const [askingEvidence, setAskingEvidence] = useState(false);
-  const [dueDate, setDueDate] = useState<string | null>(null);
   const { toast, show } = useToast();
-  const decided = decision !== null;
+  const decided = !a.decidable;
 
   return (
     <>
       <PageMeta
-        title={`Appeal — ${a.id}`}
+        title={`Appeal — ${a.ref}`}
         subtitle={`${a.agency} appeals ${a.supplier}’s rejection · raised ${a.raised}`}
       />
       <PageBody className="gap-5 pb-6">
@@ -42,7 +42,7 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
             <p>
               {decisionCopy[decision]}.{" "}
               {decision === "evidence"
-                ? `Both sides must reply by ${dueDate}.`
+                ? "The decision clock restarts when the agent replies."
                 : "The decision is final and appears in the agent’s ledger and the supplier’s statement."}
             </p>
           </div>
@@ -51,7 +51,7 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Miles at stake" value={a.miles} sub={`For ${a.agent}`} />
           <StatCard label="Agent says" value={eur(a.agentValue)} sub="Booking value registered" />
-          <StatCard label="Supplier says" value={eur(a.supplierValue)} sub={`${a.supplier}’s own record`} />
+          <StatCard label="Reservation" value={a.ref} sub={`With ${a.supplier}`} />
           <StatCard tone="warning" label="Waiting" value={`${a.waitingDays} days`} sub="Target: decide within 5" />
         </div>
 
@@ -89,11 +89,11 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
         <EvidenceRequestModal
           appeal={a}
           onCancel={() => setAskingEvidence(false)}
-          onSend={(due) => {
-            setDueDate(due);
-            setDecision("evidence");
+          onSend={async (question) => {
+            const res = await requestAppealEvidence(a.id, question);
+            if (!res.ok) return show(res.error);
             setAskingEvidence(false);
-            show("Requested more evidence from both sides.");
+            show("Asked the agent for more evidence.");
           }}
         />
       )}
@@ -102,8 +102,10 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
           appeal={a}
           ruling={pending}
           onCancel={() => setPending(null)}
-          onRecord={() => {
-            setDecision(pending);
+          onRecord={async (note, amount) => {
+            const kind = pending === "agent" ? "for_agent" : pending === "supplier" ? "for_supplier" : "custom";
+            const res = await decideAppeal(a.id, kind, note, amount);
+            if (!res.ok) return show(res.error);
             setPending(null);
             show("Decision recorded. Both sides have been notified.");
           }}

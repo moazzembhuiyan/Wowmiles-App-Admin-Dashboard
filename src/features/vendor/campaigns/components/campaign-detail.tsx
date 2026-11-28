@@ -1,24 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, StatCard, useToast } from "@/components/ui";
-import { MILE_COST, eur, type Campaign } from "../data/campaigns";
+import { eur, type Campaign } from "../data/campaigns";
+import { endCampaign, pauseCampaign, resumeCampaign, topUpCampaign } from "../actions";
 import { CampaignPerformance } from "./campaign-performance";
 import { TopUpDialog } from "./top-up-dialog";
 
 export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
-  const [status, setStatus] = useState(c.status);
-  const [budget, setBudget] = useState(c.budget ?? 0);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const status = c.status;
+  const budget = c.budget ?? 0;
   const [pausing, setPausing] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [toppingUp, setToppingUp] = useState(false);
   const { toast, show } = useToast();
 
-  const closed = status === "Ended" || status === "Budget spent";
+  const closed = status === "Ended";
   const live = status === "Running";
-  const pct = budget > 0 ? Math.round((c.spent / budget) * 100) : 0;
+  const pct = budget > 0 ? Math.min(100, Math.round((c.spent / budget) * 100)) : 0;
   const reservations = c.results?.reservations[0] ?? 0;
   const left = Math.max(0, budget - c.spent);
+  const topUpAllowed = ["Running", "Scheduled", "Paused", "Budget spent"].includes(status) && budget > 0;
+
+  const act = (call: () => Promise<{ ok: boolean; error?: string }>, message: string) =>
+    startTransition(async () => {
+      const result = await call();
+      if (result.ok) {
+        show(message);
+        router.refresh();
+      } else show(result.error ?? "Something went wrong");
+    });
 
   return (
     <>
@@ -30,13 +45,7 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
         actions={
           <>
             {status === "Paused" ? (
-              <Button
-                size="lg"
-                onClick={() => {
-                  setStatus("Running");
-                  show(`${c.name} resumed.`);
-                }}
-              >
+              <Button size="lg" disabled={c.pausedByAdmin} onClick={() => act(() => resumeCampaign(c.id), `${c.name} resumed.`)}>
                 Resume campaign
               </Button>
             ) : (
@@ -44,7 +53,10 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
                 Pause campaign
               </Button>
             )}
-            <Button size="lg" variant="primary" disabled={closed || budget === 0} onClick={() => setToppingUp(true)}>
+            <Button size="lg" disabled={closed || !["Running", "Scheduled", "Paused"].includes(status)} onClick={() => setEnding(true)}>
+              End campaign
+            </Button>
+            <Button size="lg" variant="primary" disabled={!topUpAllowed} onClick={() => setToppingUp(true)}>
               Top up budget
             </Button>
           </>
@@ -54,7 +66,7 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Budget spent" value={eur(c.spent)} sub={budget > 0 ? `${pct}% of ${eur(budget)}` : "No budget set"} />
             <StatCard label="Reservations" value={reservations.toLocaleString("en")} sub={reservations ? "Since the campaign began" : "None yet"} />
-            <StatCard label="Extra miles funded" value={Math.round(c.spent / MILE_COST).toLocaleString("en")} sub="On top of the usual 0.5%" />
+            <StatCard label="Extra miles funded" value={(c.results?.bonusMiles ?? 0).toLocaleString("en")} sub="On top of the usual rate" />
             <StatCard label="Cost per reservation" value={reservations ? eur(c.spent / reservations) : "—"} sub="Campaign spend only" />
           </div>
 
@@ -64,15 +76,24 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
             <div className="flex flex-col gap-4">
               <Panel title="Campaign">
                 <div className="-mt-1">
-                  <DetailRow label="Multiplier" sub="On top of 0.5%" value={c.multiplier} />
-                  <DetailRow label="Applies to" sub={`${c.services} ${c.services === 1 ? "service" : "services"}`} value={c.appliesTo} />
-                  <DetailRow label="Visible to" sub="No tier limit" value="Every agency" />
+                  <DetailRow label="Multiplier" sub="On top of the usual rate" value={c.multiplier} />
+                  <DetailRow label="Applies to" sub={c.services ? `${c.services} ${c.services === 1 ? "service" : "services"}` : "Every live service"} value={c.appliesTo} />
                   <DetailRow label="Budget left" sub={live ? "Until it is spent" : "Not running"} value={eur(left)} />
                 </div>
               </Panel>
-              {live && pct >= 40 && (
+              {live && c.results?.exhaustsEarly && (
                 <Callout tone="warning" title="Budget may run out early">
                   At the current rate this budget is gone before the end date. Top it up to keep the {c.multiplier} running.
+                </Callout>
+              )}
+              {c.pausedByAdmin && (
+                <Callout tone="warning" title="Paused by Beverly">
+                  Only Beverly can resume this campaign. Contact support if you need it running.
+                </Callout>
+              )}
+              {c.reviewNote && status === "Rejected" && (
+                <Callout tone="error" title="Not approved">
+                  {c.reviewNote}
                 </Callout>
               )}
             </div>
@@ -83,13 +104,25 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
       {pausing && (
         <ConfirmModal
           title="Pause campaign?"
-          body={`${c.name} stops paying extra miles straight away. Bookings keep earning the normal 0.5%. You can resume it any time.`}
+          body={`${c.name} stops paying extra miles straight away. Bookings keep earning the normal rate. You can resume it any time.`}
           confirmLabel="Pause campaign"
           onCancel={() => setPausing(false)}
           onConfirm={() => {
-            setStatus("Paused");
             setPausing(false);
-            show(`${c.name} paused.`);
+            act(() => pauseCampaign(c.id), `${c.name} paused.`);
+          }}
+        />
+      )}
+      {ending && (
+        <ConfirmModal
+          danger
+          title="End campaign?"
+          body={`${c.name} stops for good. Reservations already submitted keep the multiplier they locked.`}
+          confirmLabel="End campaign"
+          onCancel={() => setEnding(false)}
+          onConfirm={() => {
+            setEnding(false);
+            act(() => endCampaign(c.id), `${c.name} ended.`);
           }}
         />
       )}
@@ -97,10 +130,13 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
         <TopUpDialog
           currentBudget={eur(budget)}
           onClose={() => setToppingUp(false)}
-          onSubmit={(amount) => {
-            setBudget((b) => b + amount);
+          onSubmit={async (amount, key) => {
+            const result = await topUpCampaign(c.id, amount, key);
+            if (!result.ok) return result.error;
             setToppingUp(false);
             show(`Budget topped up by ${eur(amount)}.`);
+            router.refresh();
+            return null;
           }}
         />
       )}

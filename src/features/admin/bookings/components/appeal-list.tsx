@@ -5,20 +5,19 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { Card, PageBody, Pill, PillTabs } from "@/components/ui";
-import { appeals, eur, reversalTabs } from "@/features/admin/bookings/data/booking";
+import { eur, type Appeal } from "@/features/admin/bookings/types";
 
-const tabs = [
-  { key: "reservations", label: "Reservations", href: "/bookings" },
-  { key: "appeals", label: "Appeals", count: appeals.length },
-  { key: "reversals", label: "Reversals", count: reversalTabs[0].count, href: "/bookings/reversals" },
-];
-
-export function AppealList() {
+export function AppealList({ appeals, total, reversalsToProcess }: { appeals: Appeal[]; total: number; reversalsToProcess: number }) {
+  const tabs = [
+    { key: "reservations", label: "Reservations", href: "/bookings" },
+    { key: "appeals", label: "Appeals", count: total },
+    { key: "reversals", label: "Reversals", count: reversalsToProcess, href: "/bookings/reversals" },
+  ];
   const { search } = useGlobalSearch();
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return appeals.filter((a) => !q || `${a.id} ${a.agency} ${a.supplier}`.toLowerCase().includes(q));
-  }, [search]);
+    return appeals.filter((a) => !q || `${a.ref} ${a.agency} ${a.supplier}`.toLowerCase().includes(q));
+  }, [appeals, search]);
 
   return (
     <PageBody className="gap-5">
@@ -31,9 +30,9 @@ export function AppealList() {
             className="flex items-center gap-4 border-b border-hairline px-5 py-3.5 last:border-0 hover:bg-surface-alt"
           >
             <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-              <p className="truncate text-[16px] font-medium leading-6 text-ink">Appeal — {a.id}</p>
+              <p className="truncate text-[16px] font-medium leading-6 text-ink">Appeal — {a.ref}</p>
               <p className="truncate text-[14px] leading-5 text-ink-tertiary">
-                {a.agency} vs {a.supplier} · {eur(a.agentValue)} vs {eur(a.supplierValue)} · {a.miles} miles
+                {a.agency} vs {a.supplier} · {eur(a.agentValue)} · {a.miles} miles
               </p>
             </div>
             <Pill tone={a.waitingDays >= 5 ? "error" : "warning"}>{a.waitingDays} days</Pill>

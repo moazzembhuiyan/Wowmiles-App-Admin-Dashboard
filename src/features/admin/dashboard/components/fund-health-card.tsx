@@ -1,5 +1,5 @@
 import { Card, Eyebrow } from "@/components/ui";
-import { fundHealth, type FundHealthRow } from "@/features/admin/dashboard/data/dashboard";
+import type { FundHealthRow } from "@/features/admin/dashboard/types";
 import { cn } from "@/lib/cn";
 
 const valueTone: Record<NonNullable<FundHealthRow["tone"]>, string> = {
@@ -7,11 +7,11 @@ const valueTone: Record<NonNullable<FundHealthRow["tone"]>, string> = {
   positive: "text-success-ink",
 };
 
-export function FundHealthCard() {
+export function FundHealthCard({ rows }: { rows: FundHealthRow[] }) {
   return (
     <Card className="flex flex-col gap-3.5 p-5">
       <Eyebrow>Fund health</Eyebrow>
-      {fundHealth.map(({ label, value, tone }) => (
+      {rows.map(({ label, value, tone }) => (
         <div key={label} className="flex items-center justify-between gap-3">
           <span className="text-[14px] leading-5 text-ink-tertiary">{label}</span>
           <span

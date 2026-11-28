@@ -5,16 +5,19 @@ import { useState } from "react";
 import { Send } from "lucide-react";
 import { Button, Card, CardHeader, Textarea } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import type { Message } from "@/features/admin/support/data/support";
+import type { Message } from "@/features/admin/support/types";
 
 /** Conversation history plus a reply box. Sending hands the text to `onSend`. */
-export function TicketThread({ messages, onSend }: { messages: Message[]; onSend: (text: string) => void }) {
+export function TicketThread({ messages, onSend }: { messages: Message[]; onSend: (text: string) => void | Promise<void> }) {
   const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
   const text = reply.trim();
 
-  function send() {
+  async function send() {
     if (!text) return;
-    onSend(text);
+    setSending(true);
+    await onSend(text);
+    setSending(false);
     setReply("");
   }
 
@@ -47,7 +50,7 @@ export function TicketThread({ messages, onSend }: { messages: Message[]; onSend
             className="resize-none"
           />
           <div className="flex justify-end">
-            <Button variant="primary" disabled={!text} onClick={send}>
+            <Button variant="primary" pending={sending} disabled={!text} onClick={send}>
               <Send size={15} /> Send reply
             </Button>
           </div>

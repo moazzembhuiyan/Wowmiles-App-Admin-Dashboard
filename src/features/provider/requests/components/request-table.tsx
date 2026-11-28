@@ -6,10 +6,10 @@ import { STATUS_TONE, type ProviderRequest } from "../data/requests";
 import type { RequestDialogState } from "./request-dialogs";
 
 const columns: Column<ProviderRequest>[] = [
-  { header: "Request", cell: (r) => <PrimaryCell title={r.id} sub={r.redeemed} href={`/provider/requests/${r.id}`} /> },
+  { header: "Request", cell: (r) => <PrimaryCell title={r.publicId} sub={r.redeemed} href={`/provider/requests/${r.id}`} /> },
   { header: "Agent", cell: (r) => `${r.agent} · ${r.agency}` },
   { header: "Experience", cell: (r) => r.experience },
-  { header: "Guests", cell: (r) => r.guests.length },
+  { header: "Guests", cell: (r) => r.guestCount },
   { header: "Respond by", cell: (r) => r.respondBy },
   { header: "Status", cell: (r) => <Pill tone={STATUS_TONE[r.status]}>{r.status}</Pill> },
 ];
@@ -50,8 +50,8 @@ export function RequestTable({ rows, page, onPageChange, onDecide, empty }: Requ
       actions={(r) => (
         <RowActions
           viewHref={`/provider/requests/${r.id}`}
-          viewLabel={`View ${r.id}`}
-          menuLabel={`Actions for ${r.id}`}
+          viewLabel={`View ${r.publicId}`}
+          menuLabel={`Actions for ${r.publicId}`}
           items={decisionItems(r, onDecide)}
         />
       )}

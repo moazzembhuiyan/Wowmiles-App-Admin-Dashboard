@@ -2,12 +2,12 @@ import { Card, CardHeader, Input, Select, SettingRow } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatDays, formatExcluded, formatNotice, noticeOptions, weekdays, type Availability } from "../data/availability";
 
-export type WeekErrors = Partial<Record<"days" | "departure" | "places", string>>;
+export type WeekErrors = Partial<Record<"days" | "places", string>>;
 
 type Props = {
   value: Availability;
   errors: WeekErrors;
-  onChange: <K extends "days" | "departure" | "places" | "noticeHours">(key: K, value: Availability[K]) => void;
+  onChange: <K extends "days" | "places" | "noticeHours">(key: K, value: Availability[K]) => void;
 };
 
 function ErrorText({ children }: { children?: string }) {
@@ -25,11 +25,11 @@ export function WeekCard({ value, errors, onChange }: Props) {
 
   return (
     <Card>
-      <CardHeader title="Normal week" subtitle="Applies unless you block a date below" />
+      <CardHeader title="Normal week" subtitle={`Applies to all your listings unless you block a date below. Times are in ${value.timezone}.`} />
       <div className="pb-1.5">
-        <SettingRow title="Runs on" hint={errors.days ? undefined : formatExcluded(value.days)}>
+        <SettingRow title="Takes bookings on" hint={errors.days ? undefined : formatExcluded(value.days)}>
           <div className="flex flex-col sm:items-end">
-            <div role="group" aria-label="Days the listing runs" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Days you take bookings" className="flex flex-wrap gap-1.5">
               {weekdays.map((day, i) => {
                 const on = value.days.includes(i);
                 return (
@@ -52,38 +52,27 @@ export function WeekCard({ value, errors, onChange }: Props) {
             <ErrorText>{errors.days}</ErrorText>
           </div>
         </SettingRow>
-        <SettingRow title="Departure" hint="Pick-up starts 90 minutes before">
-          <Input
-            type="time"
-            aria-label="Departure time"
-            className="sm:w-36"
-            invalid={!!errors.departure}
-            value={value.departure}
-            onChange={(e) => onChange("departure", e.target.value)}
-          />
-          <ErrorText>{errors.departure}</ErrorText>
-        </SettingRow>
-        <SettingRow title="Places per departure" hint="Across all agencies">
+        <SettingRow title="Bookings per day" hint="Across all agencies. Empty means no limit">
           <Input
             type="number"
             inputMode="numeric"
             min={1}
-            aria-label="Places per departure"
+            aria-label="Bookings per day"
             className="sm:w-36"
             invalid={!!errors.places}
-            value={Number.isNaN(value.places) ? "" : value.places}
-            onChange={(e) => onChange("places", e.target.value === "" ? NaN : Number(e.target.value))}
+            value={value.places === null || Number.isNaN(value.places) ? "" : value.places}
+            onChange={(e) => onChange("places", e.target.value === "" ? null : Number(e.target.value))}
           />
           <ErrorText>{errors.places}</ErrorText>
         </SettingRow>
-        <SettingRow title="Notice needed" hint="Requests inside this are declined automatically">
+        <SettingRow title="Notice needed" hint="Agents cannot book inside this window">
           <Select
             aria-label="Notice needed"
             className="sm:w-36"
             value={value.noticeHours}
             onChange={(e) => onChange("noticeHours", Number(e.target.value))}
           >
-            {noticeOptions.map((h) => (
+            {(noticeOptions.includes(value.noticeHours) ? noticeOptions : [...noticeOptions, value.noticeHours].sort((a, b) => a - b)).map((h) => (
               <option key={h} value={h}>
                 {formatNotice(h)}
               </option>

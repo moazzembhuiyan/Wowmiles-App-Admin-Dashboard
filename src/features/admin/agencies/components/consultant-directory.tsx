@@ -2,6 +2,7 @@
 
 import { Check, Clock, Eye, History } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useSyncedState } from "@/lib/use-synced-state";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
@@ -17,20 +18,19 @@ import {
 } from "@/components/ui";
 import {
   consultantBucket,
-  consultants as initialConsultants,
   consultantTabs,
   nf,
   type Consultant,
   type ConsultantBucket,
-} from "@/features/admin/agencies/data/consultant";
+} from "@/features/admin/agencies/consultant-types";
+import { reinstateConsultant, suspendConsultant } from "@/features/admin/agencies/actions";
 import { AgencySwitch } from "./agency-switch";
 import { SuspendConsultantDialog } from "./suspend-consultant-dialog";
-import { adjustedTabCounts } from "./tab-counts";
 
 const tierFilters = ["All tiers", "Silver", "Gold", "Platinum"];
 
-export function ConsultantDirectory() {
-  const [list, setList] = useState(initialConsultants);
+export function ConsultantDirectory({ initialConsultants }: { initialConsultants: Consultant[] }) {
+  const [list, setList] = useSyncedState(initialConsultants);
   const [tab, setTab] = useState<ConsultantBucket>("pending");
   const [tier, setTier] = useState(tierFilters[0]);
   const [page, setPage] = useState(1);
@@ -38,10 +38,11 @@ export function ConsultantDirectory() {
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
 
-  const counts = useMemo(
-    () => adjustedTabCounts(consultantTabs, list, initialConsultants, (c) => consultantBucket(c.status)),
-    [list],
-  );
+  const counts = useMemo(() => {
+    const tally = { pending: 0, active: 0, rejected: 0 };
+    list.forEach((c) => tally[consultantBucket(c.status)]++);
+    return Object.fromEntries(consultantTabs.map((t) => [t.key, tally[t.key].toLocaleString("en")])) as Record<ConsultantBucket, string>;
+  }, [list]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -52,7 +53,9 @@ export function ConsultantDirectory() {
     });
   }, [list, tab, tier, search]);
 
-  const update = (c: Consultant, status: Consultant["status"], message: string) => {
+  const update = async (c: Consultant, status: Consultant["status"], message: string, call: () => Promise<{ ok: boolean; error?: string }>) => {
+    const res = await call();
+    if (!res.ok) return show(res.error ?? "Could not save this change.");
     setList((l) => l.map((x) => (x.id === c.id ? { ...x, status } : x)));
     show(message);
   };
@@ -97,7 +100,7 @@ export function ConsultantDirectory() {
         rowKey={(c) => c.id}
         paging={{ page, onChange: setPage }}
         empty="No consultants match your filters."
-        summary={(shown) => `Showing ${shown} of 1,284 consultants`}
+        summary={(shown, total) => `Showing ${shown} of ${total} consultants`}
         actions={(c) => (
           <RowActions
             viewHref={`/agencies/consultants/${c.id}`}
@@ -107,7 +110,7 @@ export function ConsultantDirectory() {
               { label: "View details", icon: Eye, href: `/agencies/consultants/${c.id}` },
               { label: "View ledger", icon: History, href: `/loyalty/${c.id}` },
               c.status === "Suspended"
-                ? { label: "Lift suspension", icon: Check, divider: true, onClick: () => update(c, "Active", `${c.name} reinstated.`) }
+                ? { label: "Lift suspension", icon: Check, divider: true, onClick: () => update(c, "Active", `${c.name} reinstated.`, () => reinstateConsultant(c.id)) }
                 : { label: "Suspend", icon: Clock, divider: true, danger: true, onClick: () => setSuspending(c) },
             ]}
           />
@@ -118,8 +121,8 @@ export function ConsultantDirectory() {
         consultant={suspending}
         onClose={() => setSuspending(null)}
         onConfirm={(c, reason) => {
-          update(c, "Suspended", `${c.name} suspended. Reason: ${reason.toLowerCase()}.`);
           setSuspending(null);
+          void update(c, "Suspended", `${c.name} suspended. Reason: ${reason.toLowerCase()}.`, () => suspendConsultant(c.id, reason));
         }}
       />
       {toast}

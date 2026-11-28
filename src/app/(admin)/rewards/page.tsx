@@ -3,11 +3,13 @@ import { Plus } from "lucide-react";
 import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
 import { LinkButton, PageBody } from "@/components/ui";
+import { listRewards } from "@/features/admin/rewards/api";
 import { RewardList } from "@/features/admin/rewards/components/reward-list";
 
 export const metadata: Metadata = { title: "Rewards" };
 
-export default function RewardsPage() {
+export default async function RewardsPage() {
+  const rewards = await listRewards();
   return (
     <>
       <PageMeta
@@ -23,7 +25,7 @@ export default function RewardsPage() {
         }
       />
       <PageBody>
-        <RewardList />
+        <RewardList rewards={rewards} />
       </PageBody>
     </>
   );

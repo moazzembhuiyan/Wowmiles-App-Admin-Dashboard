@@ -8,18 +8,19 @@ import {
   DialogStack,
   DialogSummary,
 } from "@/components/ui/dialog-parts";
-import { commissionFor, eur, eurCents, milesFor, vendorRef, type Reservation } from "../data/reservations";
+import { eur, eurCents, type Reservation } from "../types";
 
 type ConfirmDialogProps = {
   reservation: Reservation;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (note: string) => Promise<void>;
 };
 
 /** Final check before miles are released to the agent. */
 export function ConfirmDialog({ reservation: r, onCancel, onConfirm }: ConfirmDialogProps) {
   const [note, setNote] = useState("");
-  const miles = milesFor(r.value);
+  const [pending, setPending] = useState(false);
+  const miles = r.miles;
 
   return (
     <Modal onClose={onCancel} width={520}>
@@ -29,10 +30,10 @@ export function ConfirmDialog({ reservation: r, onCancel, onConfirm }: ConfirmDi
         <DialogSummary
           rows={[
             { label: "Agency", value: `${r.agency} · ${r.id}` },
-            { label: "Your reference", value: `${vendorRef(r)} · ${r.service}` },
+            { label: "Your reference", value: `${r.ref} · ${r.service}` },
             { label: "Booking value", value: `${eur(r.value)} · paid in full` },
             { label: `${r.agent} receives`, value: `${miles} miles`, emphasis: true },
-            { label: "Added to your November statement", value: `+${eurCents(commissionFor(r.value))}` },
+            { label: "Added to your November statement", value: `+${eurCents(r.commission)}` },
           ]}
         />
         <Field label="Note for your records (optional)" hint="Only you and Beverly can see this.">
@@ -47,7 +48,16 @@ export function ConfirmDialog({ reservation: r, onCancel, onConfirm }: ConfirmDi
         <Button size="lg" onClick={onCancel}>
           Back
         </Button>
-        <Button size="lg" variant="primary" onClick={onConfirm}>
+        <Button
+          size="lg"
+          variant="primary"
+          pending={pending}
+          onClick={async () => {
+            setPending(true);
+            await onConfirm(note);
+            setPending(false);
+          }}
+        >
           Confirm and release {miles} miles
         </Button>
       </ModalActions>

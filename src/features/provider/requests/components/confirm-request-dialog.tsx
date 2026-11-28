@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Button, DetailRow, Field, Input, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
+import { useSubmit } from "../../use-submit";
+import { confirmRequest } from "../actions";
 import { firstName, formatEuro, type ProviderRequest } from "../data/requests";
 
 const REFERENCE_PATTERN = /^[A-Za-z0-9-]{0,30}$/;
@@ -11,12 +13,14 @@ const MAX_NOTE = 200;
 export function ConfirmRequestDialog({
   request,
   onClose,
-  onConfirm,
+  onDone,
 }: {
   request: ProviderRequest;
   onClose: () => void;
-  onConfirm: () => void;
+  onDone: (message: string) => void;
 }) {
+  const { pending, error: failure, submit: send } = useSubmit();
+  const [key] = useState(() => crypto.randomUUID());
   const [reference, setReference] = useState("");
   const [meeting, setMeeting] = useState("");
   const [bring, setBring] = useState("");
@@ -32,14 +36,18 @@ export function ConfirmRequestDialog({
   const shown = (key: keyof typeof errors) => (submitted ? errors[key] : undefined);
   const agent = firstName(request);
 
-  const submit = () => {
+  const submit = async () => {
     setSubmitted(true);
-    if (!invalid) onConfirm();
+    if (invalid) return;
+    const sent = await send(() =>
+      confirmRequest(request.id, { providerReference: reference, meetingPoint: meeting, bringNotes: bring }, key),
+    );
+    if (sent) onDone(`${request.publicId} confirmed. ${agent} has been notified.`);
   };
 
   return (
     <Modal onClose={onClose} width={560} closeButton>
-      <ModalTitle>Confirm {request.id}</ModalTitle>
+      <ModalTitle>Confirm {request.publicId}</ModalTitle>
       <p className="mt-1 text-[14px] leading-5 text-ink-tertiary">
         {request.agent} · {request.experience.toLowerCase()} · {request.date}
       </p>
@@ -47,7 +55,7 @@ export function ConfirmRequestDialog({
       <div className="mt-4 rounded-2xl border border-hairline px-4">
         <DetailRow label="Status" sub="In their app straight away" value="Confirmed" />
         <DetailRow label="Miles" sub="Held miles are now spent" value={`${request.miles.toLocaleString("en")} used`} />
-        <DetailRow label="Goes on your settlement" sub="Added when the guests attend" value={formatEuro(request.rate)} />
+        <DetailRow label="Goes on your settlement" sub="Added when the guests attend" value={request.rate ? formatEuro(request.rate) : "Set by Beverly"} />
       </div>
 
       <div className="mt-5 flex flex-col gap-4">
@@ -79,11 +87,12 @@ export function ConfirmRequestDialog({
         </Field>
       </div>
 
+      {failure && <p className="mt-3 text-[14px] text-error">{failure}</p>}
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Back
         </Button>
-        <Button size="lg" variant="primary" disabled={submitted && invalid} onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} disabled={submitted && invalid} onClick={submit}>
           Confirm and notify {agent}
         </Button>
       </ModalActions>

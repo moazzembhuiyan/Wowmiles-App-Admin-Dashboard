@@ -1,36 +1,51 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ConfirmModal, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
-import { usePending } from "@/lib/use-pending";
+import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
+import { useSubmit } from "../../use-submit";
+import { markAttended, openDispute } from "../actions";
 import { firstName, formatEuro, type ProviderRequest } from "../data/requests";
 
 /** Attendance closes the booking and starts settlement, so it asks for a confirmation first. */
-export function AttendedDialog({ request, onClose, onAttended }: { request: ProviderRequest; onClose: () => void; onAttended: () => void }) {
+export function AttendedDialog({ request, onClose, onDone }: { request: ProviderRequest; onClose: () => void; onDone: (message: string) => void }) {
+  const { pending, error, submit } = useSubmit();
+  const confirm = async () => {
+    if (await submit(() => markAttended(request.id))) onDone(`${request.publicId} marked as attended. It moves to your next settlement.`);
+  };
   return (
-    <ConfirmModal
-      open
-      title={`Mark ${request.id} as attended?`}
-      body={`The guests came. The voucher is issued and ${formatEuro(request.rate)} is added to your next settlement. This cannot be undone.`}
-      confirmLabel="Mark attended"
-      onConfirm={onAttended}
-      onCancel={onClose}
-    />
+    <Modal onClose={onClose} width={480} closeButton>
+      <ModalTitle>Mark {request.publicId} as attended?</ModalTitle>
+      <p className="mt-2 text-[15px] leading-6 text-ink-tertiary">
+        The guests came and {request.rate ? formatEuro(request.rate) : "your settlement amount"} is added to your next
+        settlement. This cannot be undone.
+      </p>
+      {error && <p className="mt-3 text-[14px] text-error">{error}</p>}
+      <ModalActions>
+        <Button size="lg" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button size="lg" variant="primary" pending={pending} onClick={confirm}>
+          Mark attended
+        </Button>
+      </ModalActions>
+    </Modal>
   );
 }
 
 const MIN_LENGTH = 10;
 
 /** Tells Beverly the guests did not arrive; the miles stay held until the dispute is resolved. */
-export function DisputeDialog({ request, onClose, onDispute }: { request: ProviderRequest; onClose: () => void; onDispute: () => void }) {
+export function DisputeDialog({ request, onClose, onDone }: { request: ProviderRequest; onClose: () => void; onDone: (message: string) => void }) {
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const { pending, run } = usePending();
+  const { pending, error: failure, submit: send } = useSubmit();
   const error = note.trim().length < MIN_LENGTH ? "Say what happened (at least 10 characters)." : undefined;
 
-  const submit = () => {
+  const submit = async () => {
     setSubmitted(true);
-    if (!error) run(onDispute);
+    if (!error && (await send(() => openDispute(request.id, note.trim())))) {
+      onDone(`Dispute opened for ${request.publicId}. Beverly will review it.`);
+    }
   };
 
   return (
@@ -50,6 +65,7 @@ export function DisputeDialog({ request, onClose, onDispute }: { request: Provid
           />
         </Field>
       </div>
+      {failure && <p className="mt-3 text-[14px] text-error">{failure}</p>}
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Cancel

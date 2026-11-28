@@ -2,23 +2,27 @@
 
 import { useState, type FormEvent } from "react";
 import { Button, Field, Input, Modal, ModalTitle, SelectField, Textarea } from "@/components/ui";
-import { categories, type Category, type Listing } from "../data/listings";
+import { categories, parseDuration, type Category } from "../data/listings";
+import { createListing } from "../actions";
+import { useSubmit } from "../../use-submit";
 
-type Draft = { title: string; category: Category; location: string; duration: string; description: string };
+type Draft = { title: string; category: Category; location: string; duration: string; description: string; fulfilment: "provider_confirm" | "instant_voucher" };
 type Errors = Partial<Record<"title" | "location" | "duration", string>>;
 
-const empty: Draft = { title: "", category: "Experience", location: "", duration: "", description: "" };
+const empty: Draft = { title: "", category: "Experience", location: "", duration: "", description: "", fulfilment: "provider_confirm" };
 
 function validate(draft: Draft): Errors {
   const errors: Errors = {};
   if (!draft.title.trim()) errors.title = "Give the listing a title.";
   if (!draft.location.trim()) errors.location = "Say where it takes place.";
   if (!draft.duration.trim()) errors.duration = "Add how long it lasts.";
+  else if (parseDuration(draft.duration) === null) errors.duration = "Use a number and a unit, like 3 hours or 90 minutes.";
   return errors;
 }
 
-/** Collects the basics of a new listing; Beverly reviews it and sets the miles price. */
-export function NewListingModal({ onSubmit, onClose }: { onSubmit: (listing: Listing) => void; onClose: () => void }) {
+/** Collects the basics of a new listing as a draft; Beverly reviews it once it is sent and sets the miles price. */
+export function NewListingModal({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
+  const { pending, error, submit: send } = useSubmit();
   const [draft, setDraft] = useState<Draft>(empty);
   const [errors, setErrors] = useState<Errors>({});
 
@@ -32,23 +36,17 @@ export function NewListingModal({ onSubmit, onClose }: { onSubmit: (listing: Lis
     const found = validate(draft);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    onSubmit({
-      ...draft,
-      id: `new-${Date.now()}`,
-      title: draft.title.trim(),
-      location: draft.location.trim(),
-      place: draft.location.split(",")[0].trim(),
-      duration: draft.duration.trim(),
-      description: draft.description.trim(),
-      miles: 0,
-      settleEuro: 0,
-      confirmation: "You confirm",
-      confirmationWindow: "Within 48 hours",
-      status: "In review",
-      included: "",
-      notIncluded: "",
-      cancellationHours: 48,
-      needFromAgent: "",
+    void send(async () => {
+      const result = await createListing({
+        ...draft,
+        included: "",
+        notIncluded: "",
+        cancellationHours: 48,
+        requiredInfo: { preferredDate: false, secondChoiceDate: false, endDate: false, guests: false, pickup: false, notes: false },
+        proposedMiles: null,
+      });
+      if (result.ok) onCreated();
+      return result.ok ? { ok: true as const } : result;
     });
   };
 
@@ -68,6 +66,15 @@ export function NewListingModal({ onSubmit, onClose }: { onSubmit: (listing: Lis
           value={draft.category}
           onChange={(e) => update("category", e.target.value as Category)}
         />
+        <SelectField
+          label="Confirmation"
+          options={[
+            { value: "provider_confirm", label: "You confirm each request" },
+            { value: "instant_voucher", label: "Instant voucher" },
+          ]}
+          value={draft.fulfilment}
+          onChange={(e) => update("fulfilment", e.target.value as Draft["fulfilment"])}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Location" error={errors.location}>
             <Input value={draft.location} invalid={!!errors.location} onChange={(e) => update("location", e.target.value)} />
@@ -84,12 +91,13 @@ export function NewListingModal({ onSubmit, onClose }: { onSubmit: (listing: Lis
         <Field label="Description">
           <Textarea value={draft.description} onChange={(e) => update("description", e.target.value)} />
         </Field>
+        {error && <p role="alert" className="text-[14px] text-error-ink">{error}</p>}
         <div className="mt-2 flex gap-3 [&>*]:flex-1">
           <Button size="lg" onClick={onClose}>
             Cancel
           </Button>
-          <Button size="lg" variant="primary" type="submit">
-            Send for review
+          <Button size="lg" variant="primary" type="submit" pending={pending}>
+            Save draft
           </Button>
         </div>
       </form>

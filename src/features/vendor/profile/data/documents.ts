@@ -1,4 +1,4 @@
-export type DocumentStatus = "Valid" | "Expiring" | "Pending";
+export type DocumentStatus = "Valid" | "Expiring" | "Expired" | "Pending" | "Rejected";
 
 export type VendorDocument = {
   id: string;
@@ -10,30 +10,20 @@ export type VendorDocument = {
   /** Who at Beverly checked it; null while it awaits review. */
   checkedBy: string | null;
   status: DocumentStatus;
+  /** Short-lived signed link to the file. */
+  url: string;
 };
 
 export const NO_EXPIRY = "Does not expire";
 
-export const DOCUMENT_TYPES = [
-  "Trade licence",
-  "VAT registration",
-  "Bank confirmation letter",
-  "Contract 2026",
-  "Insurance certificate",
-  "Other",
-];
+/** Labels shown to the supplier, and the backend document type each one maps to. */
+export const DOCUMENT_TYPE_CODES: Record<string, string> = {
+  "Trade licence": "trade_licence",
+  "Bank confirmation letter": "bank_letter",
+  "Insurance certificate": "insurance",
+  "IATA certificate": "iata_certificate",
+  "Tax or VAT certificate": "tax_certificate",
+  Other: "other",
+};
 
-export const documents: VendorDocument[] = [
-  { id: "licence", type: "Trade licence", fileName: "emirates-licence.pdf", uploaded: "12 Jan 2026", expires: "14 Mar 2028", checkedBy: "Amira Nasser", status: "Valid" },
-  { id: "vat", type: "VAT registration", fileName: "emirates-vat.pdf", uploaded: "12 Jan 2026", expires: NO_EXPIRY, checkedBy: "Amira Nasser", status: "Valid" },
-  { id: "bank", type: "Bank confirmation letter", fileName: "emirates-bank.pdf", uploaded: "12 Jan 2026", expires: "1 Dec 2026", checkedBy: "Amira Nasser", status: "Expiring" },
-  { id: "contract", type: "Contract 2026", fileName: "ek-contract-2026.pdf", uploaded: "1 Jan 2026", expires: "31 Dec 2026", checkedBy: "Sara Haddad", status: "Valid" },
-  { id: "insurance", type: "Insurance certificate", fileName: "ek-insurance.pdf", uploaded: "4 Feb 2026", expires: "4 Feb 2027", checkedBy: "Sara Haddad", status: "Valid" },
-];
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
-/** Formats a Date or an `<input type="date">` value (yyyy-mm-dd) like "4 Feb 2027". */
-export function formatDocDate(value: Date | string): string {
-  return dateFormat.format(typeof value === "string" ? new Date(`${value}T00:00:00`) : value);
-}
+export const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_CODES);

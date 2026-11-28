@@ -68,7 +68,7 @@ export function ImportDropzone({ loaded, error, onFile, onClear }: Props) {
       ) : (
         <>
           <p className="text-[20px] font-semibold leading-7 text-ink">Drop your CSV here</p>
-          <p className="text-[14px] leading-5 text-ink-tertiary">or pick a file from your computer · up to 1 MB</p>
+          <p className="text-[14px] leading-5 text-ink-tertiary">or pick a file from your computer · up to 512 KB</p>
           {error && (
             <p role="alert" className="mt-1 flex items-center gap-1.5 text-[14px] leading-5 text-error-ink">
               <TriangleAlert size={15} className="shrink-0" />

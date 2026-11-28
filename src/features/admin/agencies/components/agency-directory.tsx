@@ -1,7 +1,8 @@
 "use client";
 
-import { Check, Clock, Eye, Upload, XCircle } from "lucide-react";
+import { Check, Eye, Upload, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useSyncedState } from "@/lib/use-synced-state";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
@@ -18,16 +19,15 @@ import {
   type PillTone,
 } from "@/components/ui";
 import {
-  agencies as initialAgencies,
   agencyBucket,
   agencyTabs,
   type Agency,
   type AgencyBucket,
   type AgencyStatus,
-} from "@/features/admin/agencies/data/agency";
+} from "@/features/admin/agencies/agency-types";
+import { approveAgency, rejectAgency, requestAgencyDocument } from "@/features/admin/agencies/actions";
 import { AgencySwitch } from "./agency-switch";
-import { SuspendAgencyDialog } from "./suspend-agency-dialog";
-import { adjustedTabCounts } from "./tab-counts";
+import { AgencyDecisionDialog, type DecisionKind } from "./agency-decision-dialog";
 
 const statusTone: Record<AgencyStatus, PillTone> = {
   "Needs review": "warning",
@@ -45,19 +45,26 @@ const summaryNoun: Record<AgencyBucket, string> = {
   rejected: "rejected agencies",
 };
 
-export function AgencyDirectory() {
-  const [agencies, setAgencies] = useState(initialAgencies);
+type Props = { initialAgencies: Agency[]; counts: Record<AgencyBucket, number>; total: number };
+
+export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }: Props) {
+  const [agencies, setAgencies] = useSyncedState(initialAgencies);
   const [tab, setTab] = useState<AgencyBucket>("pending");
   const [route, setRoute] = useState(routeFilters[0]);
   const [page, setPage] = useState(1);
-  const [suspending, setSuspending] = useState<Agency | null>(null);
+  const [deciding, setDeciding] = useState<{ agency: Agency; kind: DecisionKind } | null>(null);
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
 
-  const counts = useMemo(
-    () => adjustedTabCounts(agencyTabs, agencies, initialAgencies, agencyBucket),
-    [agencies],
-  );
+  const counts = useMemo(() => {
+    const tally = { pending: 0, active: 0, rejected: 0 };
+    agencies.forEach((a) => tally[agencyBucket(a)]++);
+    const base = { pending: 0, active: 0, rejected: 0 };
+    initialAgencies.forEach((a) => base[agencyBucket(a)]++);
+    return Object.fromEntries(
+      agencyTabs.map((t) => [t.key, (serverCounts[t.key] + tally[t.key] - base[t.key]).toLocaleString("en")]),
+    ) as Record<AgencyBucket, string>;
+  }, [agencies, initialAgencies, serverCounts]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -68,24 +75,23 @@ export function AgencyDirectory() {
     });
   }, [agencies, tab, route, search]);
 
-  const setStatus = (agency: Agency, status: AgencyStatus, message: string) => {
-    setAgencies((list) =>
-      list.map((a) => (a.id === agency.id ? { ...a, status, showInPendingView: false } : a)),
-    );
+  const setStatus = async (agency: Agency, status: AgencyStatus, message: string, call: () => Promise<{ ok: boolean; error?: string }>) => {
+    const res = await call();
+    if (!res.ok) return show(res.error ?? "Could not save this change.");
+    setAgencies((list) => list.map((a) => (a.id === agency.id ? { ...a, status, showInPendingView: false } : a)));
     show(message);
   };
 
   const menuItems = (a: Agency): MenuItem[] => [
     { label: "View details", icon: Eye, href: `/agencies/${a.id}` },
     ...(a.status !== "Active"
-      ? [{ label: "Approve agency", icon: Check, onClick: () => setStatus(a, "Active", `${a.name} approved. ${a.agents} agent accounts activated.`) }]
+      ? [{ label: "Approve agency", icon: Check, onClick: () => setStatus(a, "Active", `${a.name} approved. ${a.agents} agent accounts activated.`, () => approveAgency(a.id)) }]
       : []),
     ...(agencyBucket(a) === "pending"
-      ? [{ label: "Ask for a document", icon: Upload, onClick: () => setStatus(a, "Document unclear", `Document request sent to ${a.contactName}.`) }]
+      ? [{ label: "Ask for a document", icon: Upload, onClick: () => setDeciding({ agency: a, kind: "document" }) }]
       : []),
-    ...(a.status === "Active" ? [{ label: "Suspend", icon: Clock, onClick: () => setSuspending(a) }] : []),
     ...(a.status !== "Rejected" && a.status !== "Suspended"
-      ? [{ label: "Reject", icon: XCircle, danger: true, divider: true, onClick: () => setStatus(a, "Rejected", `${a.name} rejected.`) }]
+      ? [{ label: "Reject", icon: XCircle, danger: true, divider: true, onClick: () => setDeciding({ agency: a, kind: "reject" }) }]
       : []),
   ];
 
@@ -99,7 +105,7 @@ export function AgencyDirectory() {
 
   return (
     <PageBody>
-      <PageMeta title="Agencies" subtitle="1,240 registered · 12 awaiting verification" />
+      <PageMeta title="Agencies" subtitle={`${total.toLocaleString("en")} registered · ${serverCounts.pending.toLocaleString("en")} awaiting verification`} />
       <AgencySwitch active="Agencies" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -140,12 +146,16 @@ export function AgencyDirectory() {
         )}
       />
 
-      <SuspendAgencyDialog
-        agency={suspending}
-        onClose={() => setSuspending(null)}
-        onConfirm={(a) => {
-          setStatus(a, "Suspended", `${a.name} suspended.`);
-          setSuspending(null);
+      <AgencyDecisionDialog
+        kind={deciding?.kind ?? null}
+        agencyName={deciding?.agency.name ?? ""}
+        onClose={() => setDeciding(null)}
+        onSubmit={(kind, note) => {
+          const d = deciding;
+          setDeciding(null);
+          if (!d) return;
+          if (kind === "reject") void setStatus(d.agency, "Rejected", `${d.agency.name} rejected.`, () => rejectAgency(d.agency.id, note));
+          else void setStatus(d.agency, "Document unclear", `Document request sent to ${d.agency.contactName}.`, () => requestAgencyDocument(d.agency.id, note));
         }}
       />
       {toast}

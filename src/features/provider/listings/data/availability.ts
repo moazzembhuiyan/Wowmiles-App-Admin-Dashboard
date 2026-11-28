@@ -11,36 +11,17 @@ export type BlockedDate = {
 };
 
 export type Availability = {
-  /** Indexes into `weekdays` that the listing runs on. */
+  /** Indexes into `weekdays` that the provider takes bookings on. */
   days: number[];
-  departure: string;
-  places: number;
+  /** Redemptions accepted per day; null means unlimited. */
+  places: number | null;
   noticeHours: number;
+  timezone: string;
+  maxAdvanceDays: number;
   blocked: BlockedDate[];
 };
 
-export const noticeOptions = [12, 24, 48, 72, 168];
-
-export const defaultAvailability: Availability = {
-  days: [0, 1, 2, 3, 5, 6],
-  departure: "15:30",
-  places: 12,
-  noticeHours: 48,
-  blocked: [
-    { id: "b1", from: "2026-11-14", to: "2026-11-16", reason: "Vehicles booked for a private group" },
-    { id: "b2", from: "2026-11-28", to: "2026-11-28", reason: "Maintenance" },
-    { id: "b3", from: "2026-12-24", to: "2026-12-26", reason: "Holiday rates apply — not redeemable" },
-  ],
-};
-
-export const monthSummary = {
-  label: "November 2026",
-  placesTaken: 34,
-  placesTotal: 240,
-  departures: 11,
-  declined: 2,
-  nextDeparture: { date: "14 Nov", guests: 2 },
-};
+export const noticeOptions = [0, 12, 24, 48, 72, 168];
 
 const full = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -81,6 +62,7 @@ export function formatExcluded(days: number[]) {
 }
 
 export function formatNotice(hours: number) {
+  if (hours === 0) return "No notice";
   if (hours >= 168) return "1 week";
   return hours > 24 && hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`;
 }

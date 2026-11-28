@@ -1,4 +1,4 @@
-import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/data/rewards";
+import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/types";
 
 type Step = { label: string; done: boolean; time: string };
 

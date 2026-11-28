@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmModal } from "@/components/ui";
-import { endSession } from "@/features/auth/session";
+import { logoutAction } from "@/features/auth/actions";
 import { startRouteProgress } from "./route-progress-events";
 import type { NavGroup, NavItem, PortalConfig } from "./portal-config";
 
@@ -51,8 +51,8 @@ export function Sidebar({ config, open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const currentHref = activeHref(pathname, navigation);
 
-  function signOut() {
-    endSession();
+  async function signOut() {
+    await logoutAction().catch(() => null);
     setConfirmingLogout(false);
     onClose();
     startRouteProgress();

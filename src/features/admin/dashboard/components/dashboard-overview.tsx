@@ -4,14 +4,14 @@ import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { Callout, Input, PageBody } from "@/components/ui";
-import { attentionItems, metrics } from "@/features/admin/dashboard/data/dashboard";
+import type { DashboardData } from "@/features/admin/dashboard/types";
 import { AttentionList } from "./attention-list";
 import { FundHealthCard } from "./fund-health-card";
 import { MetricCard } from "./metric-card";
 
 const COLLAPSED_COUNT = 5;
 
-export function DashboardOverview() {
+export function DashboardOverview({ metrics, attention: attentionItems, fundHealth }: DashboardData) {
   const { search, setSearch } = useGlobalSearch();
   const [showAll, setShowAll] = useState(false);
 
@@ -21,7 +21,7 @@ export function DashboardOverview() {
       return attentionItems.filter((item) => `${item.title} ${item.detail}`.toLowerCase().includes(query));
     }
     return showAll ? attentionItems : attentionItems.slice(0, COLLAPSED_COUNT);
-  }, [search, showAll]);
+  }, [search, showAll, attentionItems]);
 
   return (
     <PageBody>
@@ -49,7 +49,7 @@ export function DashboardOverview() {
           search={search}
         />
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-1">
-          <FundHealthCard />
+          <FundHealthCard rows={fundHealth} />
           <Callout tone="brand" title="Miles never expire">
             Outstanding miles stay a liability until redeemed. Breakage cannot be assumed.
           </Callout>

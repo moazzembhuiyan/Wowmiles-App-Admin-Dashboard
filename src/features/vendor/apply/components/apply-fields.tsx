@@ -1,7 +1,8 @@
 "use client";
 
-import { useId } from "react";
-import { FileInput, Select, type FileMeta } from "@/components/ui";
+import { useId, useState } from "react";
+import { FileInput, Select } from "@/components/ui";
+import type { UploadedFile } from "@/features/vendor/apply/data/application";
 import { AuthFieldShell } from "@/features/auth/components/auth-field";
 import { PDF_RULES, validateUpload } from "@/lib/validate-upload";
 
@@ -42,9 +43,9 @@ export function ApplySelect({ label, value, options, placeholder, onChange, erro
 
 type PdfProps = {
   label: string;
-  value: FileMeta | null;
+  value: UploadedFile | null;
   /** Receives the file to keep, or null when it was removed. */
-  onChange: (file: FileMeta | null) => void;
+  onChange: (file: UploadedFile | null) => void;
   error?: string;
   onError: (message: string | undefined) => void;
 };
@@ -54,10 +55,26 @@ export function ApplyPdfField({ label, value, onChange, error, onError }: PdfPro
   const id = useId();
   const errorId = `${id}-error`;
 
-  const select = (file: File) => {
+  const [busy, setBusy] = useState(false);
+
+  /** Uploads the PDF right away; only its name, size and private url are kept. */
+  const select = async (file: File) => {
     const problem = validateUpload(file, PDF_RULES);
     onError(problem);
-    if (!problem) onChange({ name: file.name, size: file.size });
+    if (problem) return;
+    setBusy(true);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const res = await fetch("/apply/upload", { method: "POST", body });
+      const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) onError(json?.error ?? "The upload failed. Try again.");
+      else onChange({ name: file.name, size: file.size, url: json.url });
+    } catch {
+      onError("The upload failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -66,7 +83,7 @@ export function ApplyPdfField({ label, value, onChange, error, onError }: PdfPro
         id={id}
         value={value}
         accept="application/pdf"
-        placeholder="Upload a PDF"
+        placeholder={busy ? "Uploading..." : "Upload a PDF"}
         invalid={!!error}
         describedBy={error ? errorId : undefined}
         onSelect={select}

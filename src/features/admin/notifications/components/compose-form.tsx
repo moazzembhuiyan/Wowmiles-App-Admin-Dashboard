@@ -1,35 +1,66 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Field, FormCard, FormFrame, Input, Select, SelectField, Textarea } from "@/components/ui";
-import { audiences, channels, linkTargets, templateOptions } from "@/features/admin/notifications/data/notifications";
+import { audienceCount, composeAnnouncement } from "@/features/admin/notifications/actions";
+import { AUDIENCES, CATEGORIES, CHANNELS } from "@/features/admin/notifications/types";
 import { ComposeAside } from "./compose-aside";
 import { ComposeSent } from "./compose-sent";
 
 type Errors = { title?: string; body?: string; when?: string };
 
 export function ComposeForm() {
-  const [title, setTitle] = useState("Double miles on Emirates is live");
-  const [body, setBody] = useState(
-    "Every Emirates booking earns twice the usual miles until 30 November. Register your bookings as normal.",
-  );
-  const [template, setTemplate] = useState("Campaign launch");
-  const [link, setLink] = useState("Campaign detail");
-  const [audience, setAudience] = useState(audiences[0].label);
-  const [channel, setChannel] = useState(channels[0]);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [template, setTemplate] = useState(CATEGORIES[0].label);
+  const [audience, setAudience] = useState(AUDIENCES[0].label);
+  const [channel, setChannel] = useState(CHANNELS[0].label);
   const [send, setSend] = useState("Immediately");
   const [when, setWhen] = useState("");
-  const [expires, setExpires] = useState("2026-11-30");
+  const [expires, setExpires] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState<"sent" | "draft" | null>(null);
-  const reach = audiences.find((a) => a.label === audience)?.reach;
+  const [pending, setPending] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const [counted, setCounted] = useState<{ label: string; count: number | null } | null>(null);
+  const reach = counted?.label === audience && counted.count !== null ? `${counted.count.toLocaleString("en-GB")} recipients` : undefined;
+
+  useEffect(() => {
+    let live = true;
+    audienceCount(audience).then((n) => live && setCounted({ label: audience, count: n }));
+    return () => {
+      live = false;
+    };
+  }, [audience]);
+
   const scheduled = send === "Schedule";
+
+  const submit = async (sendNow: boolean) => {
+    if (sendNow && !validate()) return;
+    if (!sendNow && !title.trim()) return setErrors({ title: "Add a title" });
+    setPending(true);
+    setServerError("");
+    const res = await composeAnnouncement({
+      title: title.trim(),
+      body: body.trim() || title.trim(),
+      category: template,
+      audience,
+      channel,
+      scheduledAt: scheduled ? when : "",
+      expiresAt: expires,
+      send: sendNow,
+    });
+    setPending(false);
+    if (res.ok) setDone(sendNow ? "sent" : "draft");
+    else setServerError(res.error);
+  };
 
   const validate = () => {
     const next: Errors = {};
     if (!title.trim()) next.title = "Add a title";
     if (!body.trim()) next.body = "Add a message body";
     if (scheduled && !when) next.when = "Pick a date and time";
+    else if (scheduled && new Date(when).getTime() < Date.now() + 60_000) next.when = "Pick a time in the future";
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -41,7 +72,7 @@ export function ComposeForm() {
     return (
       <ComposeSent
         heading={scheduled ? "Announcement scheduled" : "Announcement sent"}
-        message={`"${title}" is going to ${audience.toLowerCase()} (${reach}).`}
+        message={`"${title}" is going to ${audience.toLowerCase()} ${reach ? `(${reach})` : ""}.`}
       />
     );
   }
@@ -50,10 +81,10 @@ export function ComposeForm() {
     <FormFrame
       actions={
         <>
-          <Button size="lg" onClick={() => setDone("draft")}>
+          <Button size="lg" pending={pending} onClick={() => submit(false)}>
             Save draft
           </Button>
-          <Button size="lg" variant="primary" onClick={() => validate() && setDone("sent")}>
+          <Button size="lg" variant="primary" pending={pending} onClick={() => submit(true)}>
             {scheduled ? "Schedule" : "Send now"}
           </Button>
         </>
@@ -68,10 +99,8 @@ export function ComposeForm() {
             <Field label="Body" error={errors.body}>
               <Textarea invalid={!!errors.body} rows={4} value={body} onChange={(e) => setBody(e.target.value)} />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField size="lg" label="Template" options={templateOptions} value={template} onChange={(e) => setTemplate(e.target.value)} />
-              <SelectField size="lg" label="Links to" options={linkTargets} value={link} onChange={(e) => setLink(e.target.value)} />
-            </div>
+            <SelectField size="lg" label="Category" options={CATEGORIES.map((c) => c.label)} value={template} onChange={(e) => setTemplate(e.target.value)} />
+            {serverError && <p role="alert" className="text-[14px] text-error-ink">{serverError}</p>}
           </FormCard>
           <FormCard title="Audience and delivery">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -79,11 +108,11 @@ export function ComposeForm() {
                 size="lg"
                 label="Audience"
                 hint={reach}
-                options={audiences.map((a) => a.label)}
+                options={AUDIENCES.map((a) => a.label)}
                 value={audience}
                 onChange={(e) => setAudience(e.target.value)}
               />
-              <SelectField size="lg" label="Channel" options={channels} value={channel} onChange={(e) => setChannel(e.target.value)} />
+              <SelectField size="lg" label="Channel" options={CHANNELS.map((c) => c.label)} value={channel} onChange={(e) => setChannel(e.target.value)} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field group label="Send" error={errors.when}>

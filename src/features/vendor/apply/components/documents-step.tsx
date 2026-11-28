@@ -1,18 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { AuthField } from "@/features/auth/components/auth-field";
 import { AuthHead, AuthSubmit, AuthTextLink } from "@/features/auth/components/auth-parts";
-import { SUPPLIER_CATEGORIES } from "@/features/vendor/apply/data/application";
+import { submitApplication } from "@/features/vendor/apply/actions";
 import { validateCompany, validateDocuments } from "@/features/vendor/apply/data/validation";
 import { ApplyPdfField, ApplySelect } from "./apply-fields";
 import { useApplicationForm } from "./use-application-form";
 
 /** Step 2 of the partner application: category, registration and proof of trading. */
-export function DocumentsStep() {
+export function DocumentsStep({ categories }: { categories: string[] }) {
   const router = useRouter();
-  const { draft, errors, setErrors, change, setError, clear } = useApplicationForm();
+  const { draft, errors, setErrors, change, setError } = useApplicationForm();
+  const [formError, setFormError] = useState<string | undefined>();
+  const [pending, startTransition] = useTransition();
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -21,17 +23,21 @@ export function DocumentsStep() {
     const next = validateDocuments(draft);
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    clear();
-    router.push("/apply/submitted");
+    setFormError(undefined);
+    startTransition(async () => {
+      const res = await submitApplication(draft);
+      if (!res.ok) return setFormError(res.error);
+      router.push("/apply/verify");
+    });
   }
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-      <AuthHead title="Apply to join" subtitle="Step 2 of 2 · category and proof of trading." />
+      <AuthHead title="Apply to join" subtitle="Step 2 of 3 · category and proof of trading." />
       <ApplySelect
         label="Supplier category"
         value={draft.category}
-        options={SUPPLIER_CATEGORIES}
+        options={categories}
         placeholder="Select a category"
         onChange={(category) => change({ category })}
         error={errors.category}
@@ -56,7 +62,12 @@ export function DocumentsStep() {
         error={errors.bankLetter}
         onError={(message) => setError("bankLetter", message)}
       />
-      <AuthSubmit>Submit application</AuthSubmit>
+      {formError && (
+        <p role="alert" className="text-[13px] leading-4 text-error-ink">
+          {formError}
+        </p>
+      )}
+      <AuthSubmit pending={pending}>Submit application</AuthSubmit>
       <AuthTextLink href="/apply">Back</AuthTextLink>
     </form>
   );

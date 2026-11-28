@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Callout, Card, Eyebrow, PageBody } from "@/components/ui";
-import { defaultAuditNote, type AuditEntry } from "@/features/admin/audit/data/audit";
+import { defaultAuditNote, type AuditEntry } from "@/features/admin/audit/types";
 
 export function AuditEntryView({ entry }: { entry: AuditEntry }) {
   const details: [string, string][] = [

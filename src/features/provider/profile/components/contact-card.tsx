@@ -9,10 +9,7 @@ const pairs: ContactField[][] = [
     { key: "phone", label: "Phone", type: "tel", autoComplete: "tel" },
     { key: "email", label: "Email", type: "email", autoComplete: "email" },
   ],
-  [
-    { key: "website", label: "Website", type: "text", autoComplete: "url" },
-    { key: "instagram", label: "Instagram" },
-  ],
+  [{ key: "website", label: "Website", type: "text", autoComplete: "url" }],
 ];
 
 export function ContactCard({ form, errors, onChange }: ProfileSectionProps) {
@@ -34,9 +31,6 @@ export function ContactCard({ form, errors, onChange }: ProfileSectionProps) {
           ))}
         </div>
       ))}
-      <Field label="Opening hours" error={errors.hours}>
-        <Input size="lg" invalid={!!errors.hours} value={form.hours} onChange={(e) => onChange("hours", e.target.value)} />
-      </Field>
     </FormCard>
   );
 }

@@ -3,38 +3,39 @@
 import { useState } from "react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle } from "@/components/ui";
 
-export type Terms = { rate: string; fee: string };
+export type Terms = { rate: string; reason: string };
 
 type EditTermsDialogProps = {
   open: boolean;
   vendorName: string;
   terms: Terms;
+  error?: string;
   onClose: () => void;
   onSave: (terms: Terms) => void;
 };
 
-function EditTermsForm({ vendorName, terms, onClose, onSave }: Omit<EditTermsDialogProps, "open">) {
+function EditTermsForm({ vendorName, terms, error, onClose, onSave }: Omit<EditTermsDialogProps, "open">) {
   const [rate, setRate] = useState(terms.rate);
-  const [fee, setFee] = useState(terms.fee);
-  const valid = rate !== "" && Number(rate) >= 0;
+  const [reason, setReason] = useState(terms.reason);
+  const valid = rate !== "" && Number(rate) >= 0 && Number(rate) <= 50 && reason.trim().length >= 3;
 
   return (
     <div className="flex flex-col gap-4">
       <div>
         <ModalTitle>Edit terms</ModalTitle>
-        <p className="text-[14px] leading-5 text-ink-tertiary">{vendorName} · changes create contract version 3</p>
+        <p className="text-[14px] leading-5 text-ink-tertiary">{vendorName} · the change is saved as a new rate version</p>
       </div>
       <Field label="Commission rate (%)">
         <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
       </Field>
-      <Field label="Annual subscription (EUR)">
-        <Input inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} />
+      <Field label="Reason" error={error}>
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why the rate changes" />
       </Field>
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" disabled={!valid} onClick={() => onSave({ rate, fee })}>
+        <Button size="lg" variant="primary" disabled={!valid} onClick={() => onSave({ rate, reason: reason.trim() })}>
           Save terms
         </Button>
       </ModalActions>

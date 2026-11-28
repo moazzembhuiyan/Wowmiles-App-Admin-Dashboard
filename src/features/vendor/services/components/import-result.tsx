@@ -17,11 +17,10 @@ export function ImportResult({
       </div>
       <h2 className="mt-5 text-[22px] font-bold leading-8 tracking-[-0.4px] text-ink">Import finished</h2>
       <p className="mt-2 text-[16px] leading-6 text-ink-tertiary">
-        New services are in Pending review until Beverly approves them. Updated services keep their current status.
+        New services are saved as drafts. Submit each one for review and Beverly approves them.
       </p>
       <div className="mt-4">
         <DetailRow label="Services created" value={summary.created} />
-        <DetailRow label="Services updated" value={summary.updated} />
         <DetailRow label="Rows skipped" sub="Fix these in the file and import again" value={summary.skipped} />
       </div>
       <div className="mt-6 flex gap-3 [&>*]:flex-1">

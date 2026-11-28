@@ -1,6 +1,6 @@
 import { Eye, Upload } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui";
-import { eur, type Booking } from "@/features/admin/bookings/data/booking";
+import { eur, type Booking } from "@/features/admin/bookings/types";
 
 /** The agent's uploaded proof of payment, with a download action. */
 export function EvidenceCard({ booking, onDownload }: { booking: Booking; onDownload: () => void }) {
@@ -24,7 +24,7 @@ export function EvidenceCard({ booking, onDownload }: { booking: Booking; onDown
           <Eye size={20} />
         </span>
         <p className="text-[18px] font-medium leading-7 text-ink">{booking.file}</p>
-        <p className="text-[14px] leading-5 text-ink-tertiary">PDF · 248 KB · shows amount paid</p>
+        <p className="text-[14px] leading-5 text-ink-tertiary">Uploaded by the agent as proof of payment</p>
       </div>
     </Card>
   );
@@ -38,7 +38,7 @@ export function SubmittedDetailsCard({ booking: b }: { booking: Booking }) {
     ["Property", b.property],
     ["Supplier reference", b.supplierRef],
     ["Travel dates", b.travel],
-    ["Amount paid", `AED ${b.aed.toLocaleString("en")} · ${eur(b.value)}`],
+    ["Amount paid", `${b.paid} · ${eur(b.value)}`],
     ["Registered", b.registered],
   ];
 

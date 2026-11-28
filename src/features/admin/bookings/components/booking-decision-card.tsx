@@ -1,7 +1,7 @@
 import { Check, CircleX, TriangleAlert } from "lucide-react";
 import { Writable } from "@/features/auth/can";
 import { Button, Card, Eyebrow, Pill, type PillTone } from "@/components/ui";
-import { commissionFor, eur, milesFor, type Booking } from "@/features/admin/bookings/data/booking";
+import { eur, type Booking } from "@/features/admin/bookings/types";
 import { InfoNote } from "./booking-parts";
 
 export type BookingOutcome = "open" | "confirmed" | "correction" | "rejected";
@@ -28,15 +28,15 @@ function OutcomeSummary({ tone, label, children }: { tone: PillTone; label: stri
 /** Decision panel: current outcome plus the actions available while the booking is open. */
 export function DecisionCard({ booking: b, outcome, reminders, onConfirm, onRemind, onReject, onCorrect }: DecisionCardProps) {
   const open = outcome === "open";
-  const miles = milesFor(b.value);
-  const commission = commissionFor(b.value);
+  const miles = b.miles;
+  const commission = b.commission;
 
   return (
     <Card className="flex flex-col gap-3.5 p-5">
       <Eyebrow>Decision</Eyebrow>
       {open && (
         <p className="text-[16px] font-medium leading-6 tracking-[-0.016px] text-ink">
-          {b.supplier} has not verified this in {b.waitingDays} days. Reminders sent {reminders}.
+          {b.supplier} has not verified this in {b.waitingDays} days. Reminders: {reminders}.
         </p>
       )}
       {outcome === "confirmed" && (

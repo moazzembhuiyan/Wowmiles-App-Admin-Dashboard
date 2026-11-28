@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
-import { LinkButton, PageBody } from "@/components/ui";
+import { LinkButton, PageBody, ServerPager } from "@/components/ui";
+import { readPaging, type SearchParams } from "@/lib/paging";
+import { listProviders } from "@/features/admin/experiences/api";
 import { ProviderList } from "@/features/admin/experiences/components/provider-list";
 
 export const metadata: Metadata = { title: "Experiences" };
 
-export default function ExperiencesPage() {
+export default async function ExperiencesPage({ searchParams }: { searchParams: SearchParams }) {
+  const { providers, page } = await listProviders(await readPaging(searchParams));
   return (
     <>
       <PageMeta
@@ -23,7 +26,8 @@ export default function ExperiencesPage() {
         }
       />
       <PageBody>
-        <ProviderList />
+        <ProviderList providers={providers} />
+        <ServerPager info={page} noun="providers" />
       </PageBody>
     </>
   );

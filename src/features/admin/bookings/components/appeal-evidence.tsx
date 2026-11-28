@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Callout, Card, CardHeader, DetailRow } from "@/components/ui";
-import { commissionFor, eur, type Appeal } from "@/features/admin/bookings/data/booking";
+import { eur, type Appeal } from "@/features/admin/bookings/types";
 
 /** A statement of what one side said, under the card's own heading. */
 function Statement({ children }: { children: ReactNode }) {
@@ -16,8 +16,8 @@ function Statement({ children }: { children: ReactNode }) {
 export function SupplierCase({ appeal: a }: { appeal: Appeal }) {
   return (
     <Card>
-      <CardHeader title={`Why ${a.supplier} rejected it`} subtitle={`Rejected ${a.rejectedOn} by ${a.rejectedBy}`} />
-      <DetailRow inset label="Reason given" value={a.reason} />
+      <CardHeader title={`Why ${a.supplier} rejected or cancelled it`} subtitle={a.rejectedOn ? `Decided ${a.rejectedOn} by ${a.rejectedBy}` : "The supplier’s side"} />
+      <DetailRow inset label="Appeal reason" value={a.reason} />
       <div className="border-t border-hairline">
         <Statement>{a.supplierSaid}</Statement>
       </div>
@@ -42,7 +42,7 @@ export function DecisionOutcomes({ appeal: a }: { appeal: Appeal }) {
   const outcomes = [
     {
       who: "The agent",
-      text: `${a.miles} miles credited, ${a.supplier} billed ${eur(commissionFor(a.agentValue))}`,
+      text: `Miles are credited to ${a.agent} and ${a.supplier} is billed the commission`,
       amount: eur(a.agentValue),
     },
     { who: "The supplier", text: "No miles, no commission", amount: "€0" },

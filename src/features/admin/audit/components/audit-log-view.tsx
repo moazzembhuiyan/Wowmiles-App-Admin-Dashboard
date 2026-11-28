@@ -14,14 +14,12 @@ import {
   paginate,
   type Column,
 } from "@/components/ui";
-import { auditEntries, auditTotals, type AuditCategory, type AuditEntry } from "@/features/admin/audit/data/audit";
+import type { AuditCategory, AuditEntry } from "@/features/admin/audit/types";
 
 type Tab = "All" | AuditCategory;
 
 const PAGE_SIZE = 6;
 const tabKeys: Tab[] = ["All", "Loyalty", "Finance", "Accounts"];
-const tabs = tabKeys.map((key) => ({ key, label: key, count: auditTotals[key].toLocaleString() }));
-const people = ["Everyone", ...Array.from(new Set(auditEntries.map((x) => x.who)))];
 
 const muted = (text: string) => <span className="text-ink-tertiary">{text}</span>;
 
@@ -33,7 +31,9 @@ const columns: Column<AuditEntry>[] = [
   { header: "Change", cell: (x) => <Pill tone={x.tone}>{x.change}</Pill> },
 ];
 
-export function AuditLogView() {
+export function AuditLogView({ auditEntries, auditTotals }: { auditEntries: AuditEntry[]; auditTotals: Record<Tab, number> }) {
+  const tabs = tabKeys.map((key) => ({ key, label: key, count: auditTotals[key].toLocaleString() }));
+  const people = useMemo(() => ["Everyone", ...Array.from(new Set(auditEntries.map((x) => x.who)))], [auditEntries]);
   const [tab, setTab] = useState<Tab>("All");
   const [who, setWho] = useState("Everyone");
   const [page, setPage] = useState(1);
@@ -47,7 +47,7 @@ export function AuditLogView() {
         (who === "Everyone" || x.who === who) &&
         (!q || [x.who, x.action, x.record, x.change, x.when].some((v) => v.toLowerCase().includes(q))),
     );
-  }, [tab, who, search]);
+  }, [auditEntries, tab, who, search]);
 
   const paged = paginate(filtered, page, PAGE_SIZE);
   const unfiltered = who === "Everyone" && !search.trim();

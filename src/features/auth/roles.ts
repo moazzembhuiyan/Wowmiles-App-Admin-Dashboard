@@ -1,9 +1,8 @@
 /** Portals a signed-in user can belong to. One auth flow serves all of them. */
 export type Role = "admin" | "provider" | "vendor";
 
+/** Encrypted, httpOnly session cookie set by the dashboard server (see session.ts). */
 export const SESSION_COOKIE = "wm_session";
-/** Prototype-only cookie carrying the admin sub-role (see permissions.ts). */
-export const ADMIN_ROLE_COOKIE = "wm_admin_role";
 
 /** Where each role lands after signing in, and the URL prefix that role owns. */
 export const roleHome: Record<Role, string> = {

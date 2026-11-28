@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
-import { usePending } from "@/lib/use-pending";
-import { commissionFor, eur, type Appeal } from "@/features/admin/bookings/data/booking";
+import { eur, type Appeal } from "@/features/admin/bookings/types";
 import { DialogIcon, DialogStack, DialogText } from "@/components/ui/dialog-parts";
 
 export type AppealRuling = "agent" | "supplier" | "custom";
@@ -18,21 +17,23 @@ export function AppealDecisionModal({
   appeal: Appeal;
   ruling: AppealRuling;
   onCancel: () => void;
-  onRecord: () => void;
+  onRecord: (note: string, amount?: number) => Promise<void>;
 }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [amount, setAmount] = useState("");
   const [amountError, setAmountError] = useState("");
-  const { pending, run } = usePending();
+  const [pending, setPending] = useState(false);
 
-  const submit = () => {
-    const value = Number(amount.replace(/[^\d.]/g, ""));
-    const badAmount = ruling === "custom" && !(value > 0);
-    setAmountError(badAmount ? "Enter the booking value you are awarding." : "");
+  const submit = async () => {
+    const value = Number(amount.replace(/[^0-9.]/g, ""));
+    const badAmount = ruling === "custom" && !(value > 0 && value <= a.maxAward);
+    setAmountError(badAmount ? `Enter a value up to ${eur(a.maxAward)}.` : "");
     setError(note.trim() ? "" : "Add a note, both sides will see it.");
     if (badAmount || !note.trim()) return;
-    run(onRecord);
+    setPending(true);
+    await onRecord(note.trim(), ruling === "custom" ? value : undefined);
+    setPending(false);
   };
 
   return (
@@ -42,13 +43,13 @@ export function AppealDecisionModal({
         <ModalTitle>{ruling === "custom" ? "Decide on a custom value?" : `Decide for the ${ruling}?`}</ModalTitle>
         <DialogText>
           {ruling === "custom"
-            ? `Miles and the supplier's commission are recalculated from the value you enter, between ${eur(a.supplierValue)} and ${eur(a.agentValue)}. This is final.`
+            ? `Miles and the supplier's commission are recalculated from the value you enter, up to ${eur(a.agentValue)}. This is final.`
             : ruling === "agent"
-            ? `${a.miles} miles are credited to ${a.agent} and ${a.supplier} is billed ${eur(commissionFor(a.agentValue))}. This is final.`
+            ? `Miles are credited to ${a.agent} and ${a.supplier} is billed the commission. This is final.`
             : `The rejection stands. ${a.agent} receives no miles and ${a.supplier} pays no commission. This is final.`}
         </DialogText>
         {ruling === "custom" && (
-          <Field label="Booking value to award" hint={`The agent says ${eur(a.agentValue)}, the supplier says ${eur(a.supplierValue)}.`} error={amountError}>
+          <Field label="Booking value to award" hint={`The agent claims ${eur(a.agentValue)}.`} error={amountError}>
             <Input inputMode="decimal" value={amount} invalid={!!amountError} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
           </Field>
         )}

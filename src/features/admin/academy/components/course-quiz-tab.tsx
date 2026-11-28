@@ -5,7 +5,7 @@ import { Pencil } from "lucide-react";
 import { Button, Callout, Field, FormCard, Input, SelectField } from "@/components/ui";
 import { NumberedPanel, NumberedRow, reorderItems, TabLayout } from "@/features/admin/academy/components/editor-parts";
 import { QuestionEditor } from "@/features/admin/academy/components/question-editor";
-import type { Question } from "@/features/admin/academy/data/academy";
+import type { Question } from "@/features/admin/academy/types";
 
 export type QuizSettings = { passMark: string; attempts: string };
 

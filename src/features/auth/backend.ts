@@ -1,0 +1,94 @@
+import { apiUrl, parseError } from "@/lib/api";
+import { isAdminRole } from "./permissions";
+import type { Role } from "./roles";
+import { jwtExp, type Session } from "./session-token";
+
+type LoginData = {
+  user: { name: string; email: string; role: string; adminRole?: string };
+  accessToken: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+};
+
+/** Backend roles to dashboard portals. Agents have no dashboard. */
+const PORTAL_ROLE: Record<string, Role | undefined> = { admin: "admin", provider: "provider", supplier: "vendor" };
+
+async function post(path: string, body: unknown, token?: string) {
+  const res = await fetch(apiUrl(path), {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => null);
+  return { res, json };
+}
+
+const toEpoch = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+
+function toSession(data: LoginData): Session | null {
+  const role = PORTAL_ROLE[data.user.role];
+  if (!role) return null;
+  return {
+    role,
+    adminRole: role === "admin" ? (isAdminRole(data.user.adminRole) ? data.user.adminRole : "administrator") : null,
+    name: data.user.name,
+    email: data.user.email,
+    accessToken: data.accessToken,
+    accessExp: jwtExp(data.accessToken),
+    refreshToken: data.refreshToken,
+    refreshExp: toEpoch(data.refreshTokenExpiresAt),
+  };
+}
+
+export type LoginResult = { session: Session } | { error: string };
+
+export async function loginWithEmail(email: string, password: string): Promise<LoginResult> {
+  const { res, json } = await post("/auth/login-with-email", { email, password });
+  if (!res.ok || !json?.success) {
+    const err = parseError(res.status, json);
+    return { error: res.status === 401 ? "That email and password do not match an account." : err.message };
+  }
+  const session = toSession(json.data as LoginData);
+  return session ? { session } : { error: "This account does not have access to the dashboard." };
+}
+
+/** Rotates the refresh token, then re-reads the account so a role change shows up without a new sign-in. */
+export async function refreshTokens(session: Session): Promise<Session | null> {
+  const { res, json } = await post("/auth/refresh-token", { refreshToken: session.refreshToken });
+  if (!res.ok || !json?.success) return null;
+  const d = json.data as { accessToken: string; refreshToken: string; refreshTokenExpiresAt: string };
+  const next: Session = {
+    ...session,
+    accessToken: d.accessToken,
+    accessExp: jwtExp(d.accessToken),
+    refreshToken: d.refreshToken,
+    refreshExp: toEpoch(d.refreshTokenExpiresAt),
+  };
+  return withCurrentRole(next);
+}
+
+/** Best effort: if `/auth/me` fails the rotated session is kept as it was. A role no longer allowed ends the session. */
+async function withCurrentRole(session: Session): Promise<Session | null> {
+  try {
+    const res = await fetch(apiUrl("/auth/me"), { cache: "no-store", headers: { Authorization: `Bearer ${session.accessToken}` } });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success) return session;
+    const me = json.data as { name?: string; email?: string | null; role: string; adminRole?: string };
+    const role = PORTAL_ROLE[me.role];
+    if (!role) return null;
+    return {
+      ...session,
+      role,
+      adminRole: role === "admin" ? (isAdminRole(me.adminRole) ? me.adminRole : "administrator") : null,
+      name: me.name ?? session.name,
+      email: me.email ?? session.email,
+    };
+  } catch {
+    return session;
+  }
+}
+
+export async function logoutFromBackend(session: Session) {
+  await post("/auth/logout", { refreshToken: session.refreshToken }, session.accessToken).catch(() => null);
+}

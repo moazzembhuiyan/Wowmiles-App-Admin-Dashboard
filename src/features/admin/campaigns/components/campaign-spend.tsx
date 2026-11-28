@@ -1,5 +1,5 @@
 import { DetailRow, Panel } from "@/components/ui";
-import type { Campaign } from "@/features/admin/campaigns/data/campaigns";
+import type { Campaign } from "@/features/admin/campaigns/types";
 
 const WEEK_SHARE = [0.2228, 0.2826, 0.3315, 0.1631];
 const BOOKING_SHARE = [28, 35, 41, 18];

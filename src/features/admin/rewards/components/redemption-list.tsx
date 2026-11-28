@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleX, Eye } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
   ConfirmModal,
@@ -14,7 +14,9 @@ import {
   type Column,
   type MenuItem,
 } from "@/components/ui";
-import { redemptions as seed, type FulfilmentStatus, type Redemption } from "@/features/admin/rewards/data/rewards";
+import { fulfilRedemption, refundRedemption } from "@/features/admin/rewards/actions";
+import { newKey } from "@/features/admin/new-key";
+import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/types";
 import { fulfilmentTone, isOpenRedemption } from "./fulfilment";
 import { rewardTabs } from "./reward-tabs";
 
@@ -32,17 +34,18 @@ const columns: Column<Redemption>[] = [
   { header: "Fulfilment", cell: (r) => <Pill tone={fulfilmentTone[r.status]}>{r.status}</Pill> },
 ];
 
-export function RedemptionList() {
+export function RedemptionList({ redemptions: seed }: { redemptions: Redemption[] }) {
   const { search } = useGlobalSearch();
   const [items, setItems] = useState<Redemption[]>(seed);
   const [page, setPage] = useState(1);
   const [refunding, setRefunding] = useState<Redemption | null>(null);
+  const keys = useRef(new Map<string, string>());
   const { toast, show } = useToast();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return q
-      ? items.filter((r) => `${r.agent} ${r.agency} ${r.reward} ${r.id}`.toLowerCase().includes(q))
+      ? items.filter((r) => `${r.agent} ${r.agency} ${r.reward} ${r.publicId}`.toLowerCase().includes(q))
       : items;
   }, [items, search]);
 
@@ -56,9 +59,11 @@ export function RedemptionList() {
           {
             label: "Mark as delivered",
             icon: CircleCheck,
-            onClick: () => {
+            onClick: async () => {
+              const res = await fulfilRedemption(r.id);
+              if (!res.ok) return show(res.error);
               setStatus(r.id, "Delivered");
-              show(`${r.id} marked as delivered.`);
+              show(`${r.publicId} marked as delivered.`);
             },
           },
           { label: "Cancel and refund", icon: CircleX, danger: true, onClick: () => setRefunding(r) },
@@ -79,9 +84,9 @@ export function RedemptionList() {
         paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
         actions={(r) => (
           <RowActions
-            viewLabel={`View redemption ${r.id}`}
+            viewLabel={`View redemption ${r.publicId}`}
             viewHref={`/rewards/redemptions/${r.id}`}
-            menuLabel={`More actions for ${r.id}`}
+            menuLabel={`More actions for ${r.publicId}`}
             items={menuFor(r)}
           />
         )}
@@ -94,10 +99,15 @@ export function RedemptionList() {
           confirmLabel="Cancel and refund"
           body={`Cancelling returns ${refunding.miles.toLocaleString("en")} miles to ${refunding.agent} as a new ledger entry. The original debit is never edited.`}
           onCancel={() => setRefunding(null)}
-          onConfirm={() => {
-            setStatus(refunding.id, "Refunded");
-            show(`${refunding.id} refunded.`);
+          onConfirm={async () => {
+            const target = refunding;
+            const key = keys.current.get(target.id) ?? newKey();
+            keys.current.set(target.id, key);
+            const res = await refundRedemption(target.id, "Refunded by an administrator", key);
             setRefunding(null);
+            if (!res.ok) return show(res.error);
+            setStatus(target.id, "Refunded");
+            show(`${target.publicId} refunded.`);
           }}
         />
       )}

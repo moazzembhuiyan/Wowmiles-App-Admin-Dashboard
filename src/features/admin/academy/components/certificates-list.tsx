@@ -1,21 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, Pencil, Users } from "lucide-react";
-import { DataTable, Pill, PrimaryCell, RowActions, useToast, type PillTone } from "@/components/ui";
+import { BookOpen, Users } from "lucide-react";
+import { DataTable, Pill, PrimaryCell, RowActions, type PillTone } from "@/components/ui";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { ALL_FILTER, AcademyToolbar } from "@/features/admin/academy/components/academy-nav";
-import { certificates, type CertStatus } from "@/features/admin/academy/data/academy";
+import type { AcademyCounts, Certificate, CertStatus } from "@/features/admin/academy/types";
 
-const PAGE_SIZE = 6;
 const STATUSES: CertStatus[] = ["Active", "Manual", "Draft"];
 const statusTone: Record<CertStatus, PillTone> = { Active: "success", Manual: "neutral", Draft: "neutral" };
 
-export function CertificatesList() {
+export function CertificatesList({ certificates, counts }: { certificates: Certificate[]; counts: AcademyCounts }) {
   const { search } = useGlobalSearch();
   const [status, setStatus] = useState(ALL_FILTER);
-  const [page, setPage] = useState(1);
-  const { toast, show } = useToast();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -24,23 +21,19 @@ export function CertificatesList() {
         (status === ALL_FILTER || c.status === status) &&
         (!q || [c.name, c.course, c.badge].some((v) => v.toLowerCase().includes(q))),
     );
-  }, [search, status]);
+  }, [certificates, search, status]);
 
   return (
     <>
       <AcademyToolbar
+        counts={counts}
         options={STATUSES}
         value={status}
-        onChange={(v) => {
-          setStatus(v);
-          setPage(1);
-        }}
+        onChange={setStatus}
       />
       <DataTable
         rows={filtered}
         rowKey={(r) => r.id}
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
-        noun="certificates"
         empty="No certificates match your search"
         columns={[
           { header: "Certificate", width: "30%", cell: (r) => <PrimaryCell title={r.name} sub={r.expiry} /> },
@@ -56,12 +49,10 @@ export function CertificatesList() {
             items={[
               ...(r.courseId ? [{ label: "View course", icon: BookOpen, href: `/academy/courses/${r.courseId}` }] : []),
               { label: "View holders", icon: Users, href: "/academy/learners" },
-              { label: "Edit certificate", icon: Pencil, onClick: () => show("Certificate editor is not part of this prototype") },
             ]}
           />
         )}
       />
-      {toast}
     </>
   );
 }

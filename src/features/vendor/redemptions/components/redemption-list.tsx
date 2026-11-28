@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { DataTable, Pill, PillTabs, PrimaryCell, StatCard, type Column } from "@/components/ui";
-import { STATUS_TONE, eur, milesToEur, redemptions, type RedemptionStatus, type SupplierRedemption } from "../data/redemptions";
+import { STATUS_TONE, eur, type RedemptionStatus, type RedemptionSummary, type SupplierRedemption } from "../types";
 
 type Tab = "all" | RedemptionStatus;
 
@@ -15,11 +15,6 @@ const TAB_LABELS: { key: Tab; label: string }[] = [
   { key: "Refunded", label: "Refunded" },
 ];
 
-const TABS = TAB_LABELS.map((t) => ({
-  ...t,
-  count: t.key === "all" ? redemptions.length : redemptions.filter((r) => r.status === t.key).length,
-}));
-
 const muted = (text: string) => <span className="text-ink-tertiary">{text}</span>;
 
 const columns: Column<SupplierRedemption>[] = [
@@ -27,12 +22,12 @@ const columns: Column<SupplierRedemption>[] = [
   { header: "Reward", cell: (r) => r.reward },
   { header: "Agent", cell: (r) => <PrimaryCell title={r.agent} sub={`${r.agency} · ${r.tier}`} /> },
   { header: "Total miles", cell: (r) => muted(r.totalMiles.toLocaleString("en")) },
-  { header: "You funded", cell: (r) => `${r.fundedMiles.toLocaleString("en")} · ${eur(milesToEur(r.fundedMiles))}` },
+  { header: "You funded", cell: (r) => `${r.fundedMiles.toLocaleString("en")} · ${eur(r.fundedEur)}` },
   { header: "Status", cell: (r) => <Pill tone={STATUS_TONE[r.status]}>{r.status}</Pill> },
 ];
 
 /** Redemptions that spent miles this supplier funded. Read-only. */
-export function RedemptionList() {
+export function RedemptionList({ redemptions, summary }: { redemptions: SupplierRedemption[]; summary: RedemptionSummary }) {
   const { search } = useGlobalSearch();
   const [tab, setTab] = useState<Tab>("all");
   const [page, setPage] = useState(1);
@@ -42,23 +37,24 @@ export function RedemptionList() {
     return redemptions.filter(
       (r) => (tab === "all" || r.status === tab) && (!q || `${r.id} ${r.reward} ${r.agent} ${r.agency}`.toLowerCase().includes(q)),
     );
-  }, [search, tab]);
+  }, [redemptions, search, tab]);
 
-  const counted = redemptions.filter((r) => r.status !== "Refunded");
-  const funded = counted.reduce((sum, r) => sum + r.fundedMiles, 0);
-  const refunded = redemptions.filter((r) => r.status === "Refunded").reduce((sum, r) => sum + r.fundedMiles, 0);
+  const tabs = TAB_LABELS.map((t) => ({
+    ...t,
+    count: t.key === "all" ? redemptions.length : redemptions.filter((r) => r.status === t.key).length,
+  }));
 
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Redemptions" value={counted.length} sub="Spending your miles" />
-        <StatCard label="Miles you funded" value={funded.toLocaleString("en")} sub={eur(milesToEur(funded))} />
-        <StatCard label="Refunded" value={refunded.toLocaleString("en")} sub="Miles returned to your balance" />
+        <StatCard label="Redemptions" value={summary.redemptions} sub="Spending your miles" />
+        <StatCard label="Miles you funded" value={summary.fundedMiles.toLocaleString("en")} sub={eur(summary.fundedEur)} />
+        <StatCard label="Refunded" value={summary.refundedMiles.toLocaleString("en")} sub="Miles returned to your balance" />
         <StatCard label="In progress" value={redemptions.filter((r) => r.status === "Awaiting provider").length} sub="Waiting on the provider" />
       </div>
       <PillTabs
         label="Redemption status"
-        tabs={TABS}
+        tabs={tabs}
         value={tab}
         onChange={(key) => {
           setTab(key as Tab);

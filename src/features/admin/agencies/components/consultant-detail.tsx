@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Callout, Card, CardHeader, DetailRow, PageBody, StatCard, useToast } from "@/components/ui";
-import { nf, pointsToNextTier, type Consultant } from "@/features/admin/agencies/data/consultant";
+import { nf, pointsToNextTier, type Consultant } from "@/features/admin/agencies/consultant-types";
+import { reinstateConsultant, suspendConsultant } from "@/features/admin/agencies/actions";
 import { BackLink } from "@/components/ui/back-link";
 import { SuspendConsultantDialog } from "./suspend-consultant-dialog";
 
@@ -30,7 +31,7 @@ export function ConsultantDetail({ consultant }: { consultant: Consultant }) {
         <StatCard
           label="Courses done"
           value={String(consultant.courses)}
-          sub={`${consultant.certificates} certificate${consultant.certificates === 1 ? "" : "s"}`}
+          sub={`${consultant.eventsAttended} event${consultant.eventsAttended === 1 ? "" : "s"} attended`}
         />
       </div>
 
@@ -42,19 +43,19 @@ export function ConsultantDetail({ consultant }: { consultant: Consultant }) {
               <DetailRow label="Email" value={consultant.email} />
               <DetailRow label="Agency" sub={`Verified ${consultant.verified}`} value={consultant.agency} />
               <DetailRow label="Wallet" sub="Set per agency" value={consultant.wallet} />
-              <DetailRow label="Last booking" value={consultant.lastBooking} />
-              <DetailRow label="Last sign in" value={consultant.lastSignIn} />
             </div>
           </Card>
 
-          <Card>
-            <CardHeader title="Recognition" subtitle="Badges and certificates" />
-            <div className="px-5 pb-2">
-              {consultant.badges.map((b) => (
-                <DetailRow key={b.title} label={b.title} sub={b.sub} value={b.state} />
-              ))}
-            </div>
-          </Card>
+          {consultant.badges.length > 0 && (
+            <Card>
+              <CardHeader title="Recognition" subtitle="Badges and certificates" />
+              <div className="px-5 pb-2">
+                {consultant.badges.map((b) => (
+                  <DetailRow key={b.title} label={b.title} sub={b.sub} value={b.state} />
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
 
         <div className="flex flex-col gap-3">
@@ -69,7 +70,9 @@ export function ConsultantDetail({ consultant }: { consultant: Consultant }) {
             <Button
               size="lg"
               className="text-brand"
-              onClick={() => {
+              onClick={async () => {
+                const res = await reinstateConsultant(consultant.id);
+                if (!res.ok) return show(res.error);
                 setSuspended(false);
                 show(`${consultant.name} reinstated.`);
               }}
@@ -93,9 +96,11 @@ export function ConsultantDetail({ consultant }: { consultant: Consultant }) {
       <SuspendConsultantDialog
         consultant={dialog}
         onClose={() => setDialog(null)}
-        onConfirm={(c, reason) => {
-          setSuspended(true);
+        onConfirm={async (c, reason) => {
+          const res = await suspendConsultant(c.id, reason);
           setDialog(null);
+          if (!res.ok) return show(res.error);
+          setSuspended(true);
           show(`${c.name} suspended. Reason: ${reason.toLowerCase()}.`);
         }}
       />

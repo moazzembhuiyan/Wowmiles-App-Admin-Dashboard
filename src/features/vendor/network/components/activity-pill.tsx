@@ -1,5 +1,5 @@
 import { Pill, type PillTone } from "@/components/ui";
-import type { AgencyActivity } from "../data/agencies";
+import type { AgencyActivity } from "../types";
 
 const TONES: Record<AgencyActivity, PillTone> = {
   Active: "success",

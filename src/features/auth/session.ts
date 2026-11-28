@@ -1,21 +1,19 @@
-import { ADMIN_ROLE_COOKIE, SESSION_COOKIE, type Role } from "./roles";
-import { DEFAULT_ADMIN_ROLE, type AdminRole } from "./permissions";
+import { cookies } from "next/headers";
+import { SESSION_COOKIE } from "./roles";
+import { cookieOptions, openSession, sealSession, type Session } from "./session-token";
 
-const MAX_AGE = 60 * 60 * 8;
+export type { Session } from "./session-token";
 
-/**
- * Prototype session: plain cookies holding the role (and the admin sub-role), read by src/proxy.ts
- * and by server components. Swap for a signed, httpOnly cookie set by the server when a real backend exists.
- */
-export function startSession(role: Role, adminRole: AdminRole = DEFAULT_ADMIN_ROLE) {
-  document.cookie = `${SESSION_COOKIE}=${role}; path=/; max-age=${MAX_AGE}; samesite=lax`;
-  document.cookie =
-    role === "admin"
-      ? `${ADMIN_ROLE_COOKIE}=${adminRole}; path=/; max-age=${MAX_AGE}; samesite=lax`
-      : `${ADMIN_ROLE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+/** The verified session of the current request, or null when signed out or expired. */
+export async function getSession(): Promise<Session | null> {
+  return openSession((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
-export function endSession() {
-  document.cookie = `${SESSION_COOKIE}=; path=/; max-age=0; samesite=lax`;
-  document.cookie = `${ADMIN_ROLE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+/** Only callable from server actions and route handlers (cookies are read-only while rendering). */
+export async function saveSession(session: Session) {
+  (await cookies()).set(SESSION_COOKIE, await sealSession(session), cookieOptions(session.refreshExp));
+}
+
+export async function clearSession() {
+  (await cookies()).delete(SESSION_COOKIE);
 }

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Button, Field, Modal, ModalActions, ModalTitle, Textarea } from "@/components/ui";
+import { useSubmit } from "../../use-submit";
+import { requestChange } from "../actions";
 import { firstName, type ProviderRequest } from "../data/requests";
 
 const MIN_LENGTH = 10;
@@ -10,19 +12,22 @@ const MIN_LENGTH = 10;
 export function ChangeRequestDialog({
   request,
   onClose,
-  onSend,
+  onDone,
 }: {
   request: ProviderRequest;
   onClose: () => void;
-  onSend: () => void;
+  onDone: (message: string) => void;
 }) {
+  const { pending, error: failure, submit: send } = useSubmit();
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const error = message.trim().length < MIN_LENGTH ? "Tell them what needs to change (at least 10 characters)." : undefined;
 
-  const submit = () => {
+  const submit = async () => {
     setSubmitted(true);
-    if (!error) onSend();
+    if (!error && (await send(() => requestChange(request.id, message.trim())))) {
+      onDone(`Change request sent to ${firstName(request)}.`);
+    }
   };
 
   return (
@@ -41,11 +46,12 @@ export function ChangeRequestDialog({
           />
         </Field>
       </div>
+      {failure && <p className="mt-3 text-[14px] text-error">{failure}</p>}
       <ModalActions>
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} onClick={submit}>
           Send request
         </Button>
       </ModalActions>

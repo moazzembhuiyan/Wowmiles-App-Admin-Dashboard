@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
+import { getAgentLedger } from "@/features/admin/loyalty/api";
 import { AgentLedger } from "@/features/admin/loyalty/components/agent-ledger";
-import { getLoyaltyAgent } from "@/features/admin/loyalty/data/loyalty";
 
 export default async function AgentLedgerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const agent = getLoyaltyAgent(id);
-  if (!agent) notFound();
-  return <AgentLedger agent={agent} />;
+  const result = await getAgentLedger(id);
+  if (!result) notFound();
+  return <AgentLedger agent={result.agent} entries={result.entries} />;
 }

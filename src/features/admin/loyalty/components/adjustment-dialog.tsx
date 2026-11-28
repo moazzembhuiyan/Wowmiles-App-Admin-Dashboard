@@ -3,14 +3,14 @@
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle, Select, Textarea } from "@/components/ui";
-import { adjustReasons, fmt, type LoyaltyAgent } from "@/features/admin/loyalty/data/loyalty";
+import { adjustReasons, fmt, type LoyaltyAgent } from "@/features/admin/loyalty/types";
 
 type Direction = "add" | "remove";
 
 type Props = {
   agent: LoyaltyAgent | null;
   onClose: () => void;
-  onApply: (agent: LoyaltyAgent, delta: number, reason: string, note: string) => void;
+  onApply: (agent: LoyaltyAgent, delta: number, reason: string, note: string, idempotencyKey: string) => Promise<void>;
 };
 
 export function AdjustmentDialog({ agent, onClose, onApply }: Props) {
@@ -27,6 +27,8 @@ function Body({ agent, onClose, onApply }: Props & { agent: LoyaltyAgent }) {
   const [reason, setReason] = useState<string>(adjustReasons.add[0]);
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [key] = useState(() => crypto.randomUUID());
 
   const value = Number(amount);
   const amountValid = /^\d+$/.test(amount) && value > 0;
@@ -40,10 +42,12 @@ function Body({ agent, onClose, onApply }: Props & { agent: LoyaltyAgent }) {
     setReason(adjustReasons[d][0]);
   };
 
-  const submit = () => {
+  const submit = async () => {
     setSubmitted(true);
     if (!amountValid || !note.trim()) return;
-    onApply(agent, delta, reason, note.trim());
+    setPending(true);
+    await onApply(agent, delta, reason, note.trim(), key);
+    setPending(false);
   };
 
   const margin = agent.agency.replace(/ (Ltd\.|Co\.|AS)$/, "");
@@ -126,7 +130,7 @@ function Body({ agent, onClose, onApply }: Props & { agent: LoyaltyAgent }) {
 
       <ModalActions>
         <Button size="lg" onClick={onClose}>Cancel</Button>
-        <Button size="lg" variant="primary" onClick={submit}>
+        <Button size="lg" variant="primary" pending={pending} onClick={submit}>
           Apply adjustment
         </Button>
       </ModalActions>

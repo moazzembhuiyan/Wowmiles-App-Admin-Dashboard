@@ -5,25 +5,28 @@ import { useState } from "react";
 import { Settings } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Card, CardHeader, DetailRow, StatCard } from "@/components/ui";
-import { eur, vendorDetail, type Vendor } from "@/features/admin/vendors/data/vendors";
+import type { RateVersion, Vendor, VendorCampaign } from "@/features/admin/vendors/types";
+import { changeVendorRate } from "@/features/admin/vendors/actions";
 import { DetailLayout } from "./detail-layout";
 import { EditTermsDialog, type Terms } from "./edit-terms-dialog";
 import { StatusBanner } from "./status-banner";
 import { VendorSidebar } from "./vendor-sidebar";
 
-export function VendorDetail({ vendor }: { vendor: Vendor }) {
-  const [terms, setTerms] = useState<Terms>({ rate: String(vendor.rate), fee: String(vendor.fee) });
+type Props = { vendor: Vendor; versions: RateVersion[]; campaigns: VendorCampaign[] };
+
+export function VendorDetail({ vendor, versions, campaigns }: Props) {
+  const [rate, setRate] = useState(String(vendor.rate));
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | undefined>();
 
   const rows: [string, string][] = [
     ["Category", vendor.category],
-    ["Commission rate", `${terms.rate}% of approved turnover`],
-    ["Annual subscription", eur(Number(terms.fee) || 0)],
-    ["Subscription status", "Paid · renews 1 Sep 2027"],
-    ["Launch concession", "None"],
-    ["Invoicing", "Monthly, in arrears"],
-    ["Contract version", "v2 · signed 24 Oct 2026"],
+    ["Commission rate", `${rate}% of approved bookings`],
+    ["Legal name", vendor.legalName],
+    ["Registration number", vendor.registrationNumber],
+    ["Country", vendor.country],
+    ["Contract start", vendor.contractStart],
   ];
 
   const editButton = (className: string) => (
@@ -34,28 +37,41 @@ export function VendorDetail({ vendor }: { vendor: Vendor }) {
     </Writable>
   );
 
+  async function save(next: Terms) {
+    const res = await changeVendorRate(vendor.id, Number(next.rate), next.reason);
+    if (!res.ok) return setError(res.error);
+    setRate(next.rate);
+    setSaved(true);
+    setError(undefined);
+    setEditing(false);
+  }
+
   return (
     <>
       <PageMeta
         title={vendor.name}
-        subtitle={`${vendor.type} · vendor since September 2026`}
+        subtitle={`${vendor.type}${vendor.appliedOn ? ` · vendor since ${vendor.appliedOn}` : ""}`}
         actions={editButton("hidden sm:inline-flex")}
       />
-      <DetailLayout aside={<VendorSidebar />}>
+      <DetailLayout aside={<VendorSidebar versions={versions} campaigns={campaigns} />}>
         {editButton("self-start sm:hidden")}
-        {saved && <StatusBanner>Terms updated. A new contract version will apply from the next invoice.</StatusBanner>}
+        {saved && <StatusBanner>Terms updated. The new rate applies to bookings submitted from now on.</StatusBanner>}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-          <StatCard label="Approved turnover" value={vendorDetail.turnover} sub="since September" />
-          <StatCard label="Commissions" value={eur(vendor.owed)} sub={`at ${terms.rate}%`} />
-          <StatCard label="Miles funded" value={vendorDetail.funded} sub="€12,400 of rewards" />
+          <StatCard label="Commission rate" value={`${rate}%`} sub="of approved bookings" />
+          <StatCard label="Miles per €1,000" value={String(Math.round(Number(rate) * 100))} sub="earned by agents" />
+          <StatCard
+            label="Rate request"
+            value={vendor.pendingRate !== null ? `${vendor.pendingRate}%` : "None"}
+            sub={vendor.pendingRate !== null ? "waiting for a decision" : "nothing pending"}
+          />
         </div>
         <Card>
-          <CardHeader title="Commercial terms" subtitle="Version 2 · effective 1 November 2026" />
+          <CardHeader title="Commercial terms" subtitle="What agents earn on bookings with this vendor" />
           <div>
             {rows.map(([label, value]) => (
               <DetailRow key={label} inset label={label} value={value} />
             ))}
-            <DetailRow inset label="Booking link" sub="Where agents go to book" value="emirates.com/booking" />
+            <DetailRow inset label="Booking link" sub="Where agents go to book" value={vendor.bookingUrl} />
           </div>
         </Card>
       </DetailLayout>
@@ -63,13 +79,13 @@ export function VendorDetail({ vendor }: { vendor: Vendor }) {
       <EditTermsDialog
         open={editing}
         vendorName={vendor.name}
-        terms={terms}
-        onClose={() => setEditing(false)}
-        onSave={(next) => {
-          setTerms(next);
-          setSaved(true);
+        terms={{ rate, reason: "" }}
+        error={error}
+        onClose={() => {
           setEditing(false);
+          setError(undefined);
         }}
+        onSave={save}
       />
     </>
   );

@@ -3,64 +3,63 @@
 import { useMemo } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { Callout, DetailRow, PageBody, Panel, StatCard } from "@/components/ui";
-import {
-  COMMISSION_RATE,
-  eur,
-  isOpen,
-  reservations,
-} from "@/features/vendor/reservations/data/reservations";
-import { campaign, milesIssued, subscription, trackedSales } from "../data/dashboard";
+import { eur } from "@/features/vendor/reservations/types";
+import type { Dashboard } from "../api";
 import { WaitingList } from "./waiting-list";
 
-const WAITING_SHOWN = 5;
-const openReservations = reservations.filter((r) => isOpen(r.status));
-const commission = Math.round(trackedSales * COMMISSION_RATE);
+/** No billing backend yet: the subscription panel stays static. */
+const subscription = { plan: "Negotiated", planType: "Airline", renews: "Automatic", renewsOn: "1 Jan 2027", annualFee: "€8,000" };
 
-export function VendorDashboard() {
+export function VendorDashboard({ data }: { data: Dashboard }) {
   const { search } = useGlobalSearch();
 
   const waiting = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matches = q
-      ? openReservations.filter((r) => `${r.id} ${r.agency} ${r.flight}`.toLowerCase().includes(q))
-      : openReservations;
-    return matches.slice(0, WAITING_SHOWN);
-  }, [search]);
+    return q ? data.waiting.items.filter((r) => `${r.id} ${r.agency} ${r.title}`.toLowerCase().includes(q)) : data.waiting.items;
+  }, [search, data.waiting.items]);
 
-  const spentPercent = Math.round((campaign.spent / campaign.budget) * 100);
+  const { campaign } = data;
+  const rate = data.partner?.ratePct ?? 0;
 
   return (
     <PageBody>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Waiting on you" value={openReservations.length} sub="Reservations to confirm" tone="warning" />
-        <StatCard label="Tracked sales" value={eur(trackedSales)} sub="November to date" />
-        <StatCard label="Your commission" value={eur(commission)} sub={`At ${COMMISSION_RATE * 100}% of tracked sales`} />
+        <StatCard label="Waiting on you" value={data.waiting.count} sub="Reservations to confirm" tone="warning" />
+        <StatCard
+          label="Tracked sales"
+          value={eur(data.trackedSales)}
+          sub={data.salesChangePct == null ? "This month to date" : `${data.salesChangePct > 0 ? "+" : ""}${data.salesChangePct}% on last month`}
+        />
+        <StatCard label="Your commission" value={eur(data.commission)} sub={`At ${rate}% of tracked sales`} />
         <StatCard
           label="Miles issued to agents"
-          value={milesIssued.toLocaleString("en")}
-          sub={`Worth ${eur(Math.floor(milesIssued * 0.1))} of rewards`}
+          value={data.milesIssued.toLocaleString("en")}
+          sub={`Worth ${eur(data.milesValue)} of rewards`}
         />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <WaitingList reservations={waiting} />
+        <WaitingList items={waiting} />
         <div className="flex flex-col gap-5">
           <Panel title="Subscription">
             <DetailRow label="Plan" sub={subscription.plan} value={subscription.planType} />
             <DetailRow label="Renews" sub={subscription.renews} value={subscription.renewsOn} />
             <DetailRow label="Annual fee" value={subscription.annualFee} />
           </Panel>
-          <Panel title="Active campaign" subtitle={campaign.name}>
-            <DetailRow
-              label="Budget"
-              sub={`${spentPercent}% spent`}
-              value={`${eur(campaign.spent)} of ${eur(campaign.budget)}`}
-            />
-            <DetailRow label="Ends" sub={`${campaign.daysLeft} days left`} value={campaign.endsOn} />
+          <Panel title="Active campaign" subtitle={campaign?.title ?? "None running"}>
+            {campaign ? (
+              <>
+                {campaign.budget != null && campaign.spent != null && (
+                  <DetailRow label="Budget" sub={`${campaign.usedPct ?? 0}% spent`} value={`${eur(campaign.spent)} of ${eur(campaign.budget)}`} />
+                )}
+                <DetailRow label="Ends" value={campaign.endsOn} />
+              </>
+            ) : (
+              <DetailRow label="Campaigns" sub="Start one to boost your bookings" value="-" />
+            )}
           </Panel>
           <Callout tone="info" title="Where your commission goes">
-            Every €1 of commission splits 75 / 25 — €0.75 funds 7.5 miles for the agent who sold it, €0.25 is
-            Beverly’s.
+            Every €1 of commission splits 75 / 25: €0.75 funds 7.5 miles for the agent who sold it, €0.25 is Beverly&apos;s.
           </Callout>
         </div>
       </div>

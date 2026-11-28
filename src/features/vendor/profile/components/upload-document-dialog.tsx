@@ -5,36 +5,52 @@ import { Button, Field, FileInput, Input, Modal, ModalActions, ModalTitle, Selec
 import { DOCUMENT_TYPES, type VendorDocument } from "@/features/vendor/profile/data/documents";
 import { PDF_RULES, validateUpload } from "@/lib/validate-upload";
 
-export type DocumentUpload = { type: string; file: FileMeta; expires: string };
+export type DocumentUpload = { type: string; file: FileMeta; expires: string; url: string };
 
 type Props = {
   /** The document being replaced; its type is fixed. Omit to upload a new document. */
   replacing?: VendorDocument | null;
   onClose: () => void;
-  onSubmit: (upload: DocumentUpload) => void;
+  onSubmit: (upload: DocumentUpload) => Promise<string | undefined>;
 };
 
 /** Upload or replace a document. Mount it only while open so its fields reset each time. */
 export function UploadDocumentDialog({ replacing, onClose, onSubmit }: Props) {
   const [type, setType] = useState(replacing?.type ?? "");
   const [file, setFile] = useState<FileMeta | null>(null);
+  const [picked, setPicked] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
   const [expires, setExpires] = useState("");
   const [errors, setErrors] = useState<{ type?: string; file?: string }>({});
 
-  const pick = (picked: File) => {
-    const problem = validateUpload(picked, PDF_RULES);
+  const pick = (next: File) => {
+    const problem = validateUpload(next, PDF_RULES);
     setErrors((e) => ({ ...e, file: problem }));
-    if (!problem) setFile({ name: picked.name, size: picked.size });
+    if (!problem) {
+      setFile({ name: next.name, size: next.size });
+      setPicked(next);
+    }
   };
 
-  const submit = () => {
+  const submit = async () => {
     const next = {
       type: type ? undefined : "Choose the document type",
       file: file ? undefined : errors.file ?? "Choose a PDF to upload",
     };
     setErrors(next);
-    if (next.type || next.file || !file) return;
-    onSubmit({ type, file, expires });
+    if (next.type || next.file || !file || !picked) return;
+    setBusy(true);
+    try {
+      const body = new FormData();
+      body.set("file", picked);
+      const res = await fetch("/vendor/profile/upload?kind=document", { method: "POST", body });
+      const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) return setErrors((e) => ({ ...e, file: json?.error ?? "The upload failed. Try again." }));
+      const error = await onSubmit({ type, file, expires, url: json.url });
+      if (error) setErrors((e) => ({ ...e, file: error }));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -64,7 +80,10 @@ export function UploadDocumentDialog({ replacing, onClose, onSubmit }: Props) {
             placeholder="Choose a PDF"
             invalid={!!errors.file}
             onSelect={pick}
-            onClear={() => setFile(null)}
+            onClear={() => {
+              setFile(null);
+              setPicked(null);
+            }}
           />
         </Field>
         <Field label="Expiry date (optional)" hint="Leave empty if the document does not expire">
@@ -75,7 +94,7 @@ export function UploadDocumentDialog({ replacing, onClose, onSubmit }: Props) {
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={submit}>
+        <Button size="lg" variant="primary" disabled={busy} onClick={submit}>
           {replacing ? "Replace file" : "Upload"}
         </Button>
       </ModalActions>

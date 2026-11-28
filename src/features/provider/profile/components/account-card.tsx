@@ -1,12 +1,12 @@
 import { Card, CardHeader, DetailRow } from "@/components/ui";
-import { accountRows } from "@/features/provider/profile/data/profile";
+import type { AccountRow } from "@/features/provider/profile/data/profile";
 
-export function AccountCard() {
+export function AccountCard({ rows }: { rows: AccountRow[] }) {
   return (
     <Card>
       <CardHeader title="Your account" />
       <div className="pb-1.5">
-        {accountRows.map((row) => (
+        {rows.map((row) => (
           <DetailRow key={row.label} inset label={row.label} sub={row.sub} value={row.value} />
         ))}
       </div>

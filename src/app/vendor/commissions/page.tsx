@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { LinkButton, PageBody } from "@/components/ui";
+import { listStatements } from "@/features/vendor/commissions/api";
 import { CommissionsList } from "@/features/vendor/commissions/components/commissions-list";
 
 export const metadata: Metadata = { title: "Commissions" };
 
-export default function CommissionsPage() {
+export default async function CommissionsPage() {
+  const statements = await listStatements();
   return (
     <>
       <PageMeta
@@ -20,7 +22,7 @@ export default function CommissionsPage() {
         }
       />
       <PageBody>
-        <CommissionsList />
+        <CommissionsList statements={statements} />
       </PageBody>
     </>
   );

@@ -1,9 +1,11 @@
 "use client";
 
+import { fulfilRedemption, refundRedemption } from "@/features/admin/rewards/actions";
+import { newKey } from "@/features/admin/new-key";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, Pill, useToast } from "@/components/ui";
-import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/data/rewards";
+import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/types";
 import { fulfilmentTone } from "./fulfilment";
 import { FulfilmentSteps } from "./fulfilment-steps";
 
@@ -16,15 +18,18 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
   const router = useRouter();
   const [status, setStatus] = useState<FulfilmentStatus>(r.status);
   const [confirming, setConfirming] = useState(false);
+  const keyRef = useRef(newKey());
   const { toast, show } = useToast();
 
   const closed = status === "Delivered" || status === "Refunded";
   const miles = r.miles.toLocaleString("en");
 
-  const refund = () => {
-    setStatus("Refunded");
+  const refund = async () => {
+    const res = await refundRedemption(r.id, "Refunded by an administrator", keyRef.current);
     setConfirming(false);
-    show(`${r.id} refunded.`);
+    if (!res.ok) return show(res.error);
+    setStatus("Refunded");
+    show(`${r.publicId} refunded.`);
     window.setTimeout(() => router.push("/rewards/redemptions"), REDIRECT_DELAY_MS);
   };
 
@@ -40,9 +45,11 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
               size="lg"
               variant="primary"
               disabled={closed}
-              onClick={() => {
+              onClick={async () => {
+                const res = await fulfilRedemption(r.id);
+                if (!res.ok) return show(res.error);
                 setStatus("Delivered");
-                show(`${r.id} marked as delivered.`);
+                show(`${r.publicId} marked as delivered.`);
               }}
             >
               Mark as delivered
@@ -54,7 +61,7 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
           <div className="flex flex-col gap-4">
             <Panel title="Redemption">
               <div className="-mt-1">
-                <DetailRow label="Agent" sub={`${r.agency} · ${r.tier}`} value={r.agent} />
+                <DetailRow label="Agent" sub={r.tier ? `${r.agency} · ${r.tier}` : r.agency} value={r.agent} />
                 <DetailRow label="Reward" sub={r.rewardSub} value={r.reward} />
                 <DetailRow
                   label="Paid in miles"

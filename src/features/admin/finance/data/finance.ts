@@ -37,20 +37,8 @@ export type CommissionCategory = {
   vendors: number;
   ytd: string;
   overrides: number;
-  sampleVendor: string;
 };
 
-export const commissions: CommissionCategory[] = [
-  { id: "c1", category: "Independent hotel", rate: "1.5%", vendors: 42, ytd: "€118,400", overrides: 0, sampleVendor: "Casa Marina Hotel" },
-  { id: "c2", category: "Hotel chain", rate: "0.5%", vendors: 8, ytd: "€96,200", overrides: 0, sampleVendor: "Hilton Hotels" },
-  { id: "c3", category: "Airlines", rate: "0.5%", vendors: 5, ytd: "€84,600", overrides: 1, sampleVendor: "Emirates" },
-  { id: "c4", category: "Cruises", rate: "0.5%", vendors: 3, ytd: "€52,100", overrides: 0, sampleVendor: "MSC Cruises" },
-  { id: "c5", category: "Tour operator", rate: "1.5%", vendors: 19, ytd: "€38,900", overrides: 0, sampleVendor: "Kuoni Tours" },
-  { id: "c6", category: "MICE agency", rate: "2%", vendors: 6, ytd: "€12,400", overrides: 2, sampleVendor: "Eventful MICE" },
-  { id: "c7", category: "Car rental", rate: "1%", vendors: 4, ytd: "€9,800", overrides: 0, sampleVendor: "Sixt Rent a Car" },
-  { id: "c8", category: "City pass", rate: "2%", vendors: 3, ytd: "€6,300", overrides: 0, sampleVendor: "CiaoPass" },
-];
-export const commissionTotal = 30;
 
 /* ---------- Subscriptions ---------- */
 export type Plan = {

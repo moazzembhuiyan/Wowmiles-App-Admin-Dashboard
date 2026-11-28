@@ -6,6 +6,9 @@ const tones: Record<CampaignStatus, PillTone> = {
   Paused: "warning",
   Scheduled: "info",
   "Needs a budget": "warning",
+  Draft: "neutral",
+  "In review": "info",
+  Rejected: "error",
   "Budget spent": "neutral",
   Ended: "neutral",
 };

@@ -9,15 +9,19 @@ export function ManualCodeDialog({
   onSubmit,
 }: {
   onClose: () => void;
-  onSubmit: (code: string) => string | null;
+  onSubmit: (code: string) => Promise<string | null>;
 }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
 
-  function submit(e: FormEvent) {
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (code.trim().length < 6) return setError("Enter the full code from the agent’s ticket.");
-    setError(onSubmit(code) ?? "");
+    setBusy(true);
+    setError((await onSubmit(code)) ?? "");
+    setBusy(false);
   }
 
   return (
@@ -25,7 +29,7 @@ export function ManualCodeDialog({
       <form onSubmit={submit} noValidate>
         <ModalTitle>Enter the code</ModalTitle>
         <p className="mb-5 mt-2 text-[15px] leading-6 text-ink-tertiary">
-          Use this when the camera cannot read the QR code. Demo codes: WM-DANA-4821, WM-LAYLA-7730.
+          Use this when the camera cannot read the QR code. Type the 6-character code printed under it on the agent’s ticket.
         </p>
         <Field label="Agent code" error={error}>
           <Input
@@ -34,7 +38,7 @@ export function ManualCodeDialog({
             invalid={!!error}
             autoFocus
             autoCapitalize="characters"
-            placeholder="WM-XXXX-0000"
+            placeholder="K7M2QX"
             onChange={(e) => {
               setCode(e.target.value);
               setError("");
@@ -45,7 +49,7 @@ export function ManualCodeDialog({
           <Button size="lg" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" size="lg" variant="primary">
+          <Button type="submit" size="lg" variant="primary" pending={busy}>
             Look up agent
           </Button>
         </ModalActions>

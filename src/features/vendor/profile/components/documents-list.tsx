@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, FileUp, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
@@ -18,19 +18,20 @@ import {
   type MenuItem,
   type PillTone,
 } from "@/components/ui";
-import {
-  NO_EXPIRY,
-  documents as seed,
-  formatDocDate,
-  type DocumentStatus,
-  type VendorDocument,
-} from "@/features/vendor/profile/data/documents";
+import { addDocument, removeDocument } from "@/features/vendor/profile/actions";
+import type { DocumentStatus, VendorDocument } from "@/features/vendor/profile/data/documents";
 import { ProfileTabs } from "./profile-tabs";
 import { UploadDocumentDialog, type DocumentUpload } from "./upload-document-dialog";
 
 const PAGE_SIZE = 6;
 
-const STATUS_TONE: Record<DocumentStatus, PillTone> = { Valid: "success", Expiring: "warning", Pending: "info" };
+const STATUS_TONE: Record<DocumentStatus, PillTone> = {
+  Valid: "success",
+  Expiring: "warning",
+  Expired: "error",
+  Pending: "info",
+  Rejected: "error",
+};
 
 const columns: Column<VendorDocument>[] = [
   { header: "Document", cell: (d) => <PrimaryCell title={d.type} sub={d.fileName} />, className: "min-w-[220px]" },
@@ -43,10 +44,10 @@ const columns: Column<VendorDocument>[] = [
 type Dialog = { kind: "upload" } | { kind: "replace"; doc: VendorDocument } | null;
 
 /** Proof of trading on file: upload, replace and remove documents. */
-export function DocumentsList() {
+export function DocumentsList({ documents: rows }: { documents: VendorDocument[] }) {
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
-  const [rows, setRows] = useState(seed);
+  const [, startTransition] = useTransition();
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [viewing, setViewing] = useState<VendorDocument | null>(null);
@@ -57,24 +58,22 @@ export function DocumentsList() {
     return rows.filter((d) => !q || [d.type, d.fileName].some((s) => s.toLowerCase().includes(q)));
   }, [rows, search]);
 
-  const save = ({ type, file, expires }: DocumentUpload) => {
-    const base = { fileName: file.name, uploaded: formatDocDate(new Date()), checkedBy: null, status: "Pending" as const };
-    if (dialog?.kind === "replace") {
-      const { id } = dialog.doc;
-      setRows((r) =>
-        r.map((d) => (d.id === id ? { ...d, ...base, expires: expires ? formatDocDate(expires) : d.expires } : d)),
-      );
-      show(`${type} replaced, waiting for review`);
-    } else {
-      const doc: VendorDocument = { id: `${Date.now()}`, type, ...base, expires: expires ? formatDocDate(expires) : NO_EXPIRY };
-      setRows((r) => [doc, ...r]);
-      show(`${type} uploaded, waiting for review`);
-    }
+  const save = async ({ type, file, expires, url }: DocumentUpload) => {
+    const res = await addDocument({
+      type,
+      name: file.name,
+      url,
+      expiresAt: expires || undefined,
+      replaces: dialog?.kind === "replace" ? dialog.doc.id : undefined,
+    });
+    if (!res.ok) return res.error;
+    show(`${type} ${dialog?.kind === "replace" ? "replaced" : "uploaded"}, waiting for review`);
     setDialog(null);
+    return undefined;
   };
 
   const menuFor = (d: VendorDocument): MenuItem[] => [
-    { label: "Download", icon: Download, onClick: () => show(`Downloading ${d.fileName}`) },
+    { label: "Download", icon: Download, onClick: () => window.open(d.url, "_blank", "noopener") },
     { label: "Replace file", icon: FileUp, onClick: () => setDialog({ kind: "replace", doc: d }) },
     { label: "Remove", icon: Trash2, danger: true, onClick: () => setRemoving(d) },
   ];
@@ -131,11 +130,13 @@ export function DocumentsList() {
         confirmLabel="Remove document"
         danger
         onConfirm={() => {
-          if (removing) {
-            setRows((r) => r.filter((d) => d.id !== removing.id));
-            show(`${removing.type} removed`);
-          }
+          const doc = removing;
           setRemoving(null);
+          if (doc)
+            startTransition(async () => {
+              const res = await removeDocument(doc.id);
+              show(res.ok ? `${doc.type} removed` : res.error);
+            });
         }}
         onCancel={() => setRemoving(null)}
       />

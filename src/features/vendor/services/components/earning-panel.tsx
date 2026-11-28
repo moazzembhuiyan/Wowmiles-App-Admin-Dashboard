@@ -2,11 +2,11 @@ import { Callout, DetailRow, Panel } from "@/components/ui";
 import { MILES_PER_EURO, formatRate } from "../data/services";
 
 /** Read-only explanation of how a service earns agents miles; rates are contractual. */
-export function EarningPanel({ rate = 0.5 }: { rate?: number | null }) {
+export function EarningPanel({ rate = null }: { rate?: number | null }) {
   return (
     <>
       <Panel title="Earning" subtitle="Agents earn from your commission, never from the ticket price">
-        <DetailRow label="Commission rate" sub="From your contract" value={formatRate(rate)} />
+        <DetailRow label="Commission rate" sub="Set by Beverly on approval" value={formatRate(rate)} />
         <DetailRow label="Miles per €1 of commission" sub="Set by Beverly" value={MILES_PER_EURO} />
         <DetailRow label="Mile value to agents" sub="Fixed platform-wide" value="€0.10" />
         <p className="mt-2 border-t border-hairline pt-3.5 text-[14px] leading-5 text-ink-tertiary">

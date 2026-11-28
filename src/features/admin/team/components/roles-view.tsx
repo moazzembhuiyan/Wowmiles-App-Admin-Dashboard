@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Callout, Card, PageBody, Pill, type PillTone } from "@/components/ui";
-import { areas, initialTeam, roleNames, rolePermissions, type Access, type RoleName } from "@/features/admin/team/data/team";
+import { areas, roleNames, type Access, type RolePermissions, type RoleName, type TeamMember } from "@/features/admin/team/data/team";
 import { TeamTabs } from "./team-tabs";
 
 const accessTone: Record<Access, PillTone> = {
@@ -14,11 +14,11 @@ const accessTone: Record<Access, PillTone> = {
 
 const filterOptions = ["All access", "Full access", "View only", "No access"];
 
-export function RolesView() {
+export function RolesView({ team, permissions }: { team: TeamMember[]; permissions: RolePermissions }) {
   const [role, setRole] = useState<RoleName>("Operations");
   const [filter, setFilter] = useState("All access");
-  const perms = rolePermissions[role];
-  const count = (r: RoleName) => initialTeam.filter((m) => m.role === r).length;
+  const perms = permissions[role];
+  const count = (r: RoleName) => team.filter((m) => m.role === r).length;
 
   const items = areas
     .map((a, i) => ({ ...a, access: perms.access[i] }))
@@ -29,7 +29,7 @@ export function RolesView() {
       <PageMeta title="Team & roles" subtitle="What each role is allowed to do" />
       <PageBody className="!pt-8">
         <TeamTabs
-          peopleCount={initialTeam.length}
+          peopleCount={team.length}
           filter={{ heading: "Access level", options: filterOptions, value: filter, onChange: setFilter }}
         />
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

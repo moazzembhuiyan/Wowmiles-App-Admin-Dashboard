@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { FilterMenu, PageBody, PillTabs, useToast } from "@/components/ui";
-import { firstName, requests, type ProviderRequest, type RequestStatus } from "../data/requests";
-import { RequestDialogs, type RequestDecision, type RequestDialogState } from "./request-dialogs";
+import type { ProviderRequest, RequestStatus } from "../data/requests";
+import { RequestDialogs, type RequestDialogState } from "./request-dialogs";
 import { RequestStats } from "./request-stats";
 import { RequestTable } from "./request-table";
 
@@ -17,7 +17,6 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "Disputed", label: "Disputes" },
 ];
 const ALL_EXPERIENCES = "All experiences";
-const EXPERIENCE_OPTIONS = [ALL_EXPERIENCES, ...Array.from(new Set(requests.map((r) => r.experience))).sort()];
 
 const EMPTY_MESSAGE: Record<TabKey, string> = {
   "Awaiting you": "You are all caught up",
@@ -26,24 +25,17 @@ const EMPTY_MESSAGE: Record<TabKey, string> = {
   Disputed: "No disputes",
 };
 
-/** A rejected request leaves the queue; confirming moves it to Upcoming. */
-type Override = RequestStatus | "removed";
-
-export function RequestList() {
+export function RequestList({ rows, nextDue }: { rows: ProviderRequest[]; nextDue: number | null }) {
   const { search } = useGlobalSearch();
   const [tab, setTab] = useState<TabKey>("Awaiting you");
   const [experience, setExperience] = useState(ALL_EXPERIENCES);
   const [page, setPage] = useState(1);
-  const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [dialog, setDialog] = useState<RequestDialogState | null>(null);
   const { toast, show } = useToast();
 
-  const rows = useMemo(
-    () =>
-      requests
-        .filter((r) => overrides[r.id] !== "removed")
-        .map((r): ProviderRequest => ({ ...r, status: (overrides[r.id] as RequestStatus | undefined) ?? r.status })),
-    [overrides],
+  const experienceOptions = useMemo(
+    () => [ALL_EXPERIENCES, ...Array.from(new Set(rows.map((r) => r.experience))).sort()],
+    [rows],
   );
 
   const filtered = useMemo(() => {
@@ -52,27 +44,18 @@ export function RequestList() {
       (r) =>
         r.status === tab &&
         (experience === ALL_EXPERIENCES || r.experience === experience) &&
-        (!q || `${r.id} ${r.agent} ${r.agency} ${r.experience}`.toLowerCase().includes(q)),
+        (!q || `${r.publicId} ${r.agent} ${r.agency} ${r.experience}`.toLowerCase().includes(q)),
     );
   }, [rows, tab, experience, search]);
 
-  const resolve = (request: ProviderRequest, override: Override | null, message: string) => {
-    if (override) setOverrides((o) => ({ ...o, [request.id]: override }));
+  const onDone = (message: string) => {
     setDialog(null);
     show(message);
   };
 
-  const onDecide: RequestDecision = {
-    confirm: (r) => resolve(r, "Upcoming", `${r.id} confirmed. ${firstName(r)} has been notified.`),
-    change: (r) => resolve(r, null, `Change request sent to ${firstName(r)}.`),
-    attended: (r) => resolve(r, "Issued", `${r.id} marked as attended. It moves to your next settlement.`),
-    dispute: (r) => resolve(r, "Disputed", `Dispute opened for ${r.id}. Beverly will review it.`),
-    reject: (r) => resolve(r, "removed", `${r.id} rejected. ${r.miles.toLocaleString("en")} miles returned to ${firstName(r)}.`),
-  };
-
   return (
     <PageBody className="gap-5">
-      <RequestStats rows={rows} />
+      <RequestStats rows={rows} nextDue={nextDue} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PillTabs
@@ -86,7 +69,7 @@ export function RequestList() {
         />
         <FilterMenu
           heading="Experience"
-          options={EXPERIENCE_OPTIONS}
+          options={experienceOptions}
           value={experience}
           onChange={(value) => {
             setExperience(value);
@@ -103,7 +86,7 @@ export function RequestList() {
         empty={search.trim() ? "No requests match your search" : EMPTY_MESSAGE[tab]}
       />
 
-      <RequestDialogs dialog={dialog} onClose={() => setDialog(null)} onDecide={onDecide} />
+      <RequestDialogs dialog={dialog} onClose={() => setDialog(null)} onDone={onDone} />
       {toast}
     </PageBody>
   );

@@ -1,10 +1,13 @@
 import { Plus } from "lucide-react";
 import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
-import { LinkButton, PageBody } from "@/components/ui";
+import { LinkButton, PageBody, ServerPager } from "@/components/ui";
+import { readPaging, type SearchParams } from "@/lib/paging";
+import { listAnnouncements } from "@/features/admin/notifications/api";
 import { AnnouncementList } from "@/features/admin/notifications/components/announcement-list";
 
-export default function NotificationsPage() {
+export default async function NotificationsPage({ searchParams }: { searchParams: SearchParams }) {
+  const { rows, total, page } = await listAnnouncements(await readPaging(searchParams));
   return (
     <>
       <PageMeta
@@ -13,13 +16,14 @@ export default function NotificationsPage() {
         actions={
           <Can permission="notifications.write">
             <LinkButton href="/notifications/compose">
-            <Plus size={16} /> <span className="hidden sm:inline">New announcement</span>
-          </LinkButton>
+              <Plus size={16} /> <span className="hidden sm:inline">New announcement</span>
+            </LinkButton>
           </Can>
         }
       />
       <PageBody>
-        <AnnouncementList />
+        <AnnouncementList rows={rows} total={total} />
+        <ServerPager info={page} noun="announcements" />
       </PageBody>
     </>
   );
