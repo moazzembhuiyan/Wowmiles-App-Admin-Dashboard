@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 import { Panel } from "./card";
 import { Select } from "./select";
 import type { ControlSize } from "./input";
+import { WriteGate } from "./write-access";
 
 type FieldProps = {
   label: string;
@@ -72,9 +73,11 @@ export function FormCard({ title, subtitle, children }: { title: string; subtitl
 /** Sticky bottom bar for form and detail pages. Put `Button`s inside. */
 export function FormActionBar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 border-t border-hairline bg-surface px-4 py-3.5 md:px-8">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-3">{children}</div>
-    </div>
+    <WriteGate>
+      <div className="sticky bottom-0 z-10 border-t border-hairline bg-surface px-4 py-3.5 md:px-8">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-3">{children}</div>
+      </div>
+    </WriteGate>
   );
 }
 

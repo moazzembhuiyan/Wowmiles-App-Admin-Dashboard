@@ -65,6 +65,8 @@ export function RequestList() {
   const onDecide: RequestDecision = {
     confirm: (r) => resolve(r, "Upcoming", `${r.id} confirmed. ${firstName(r)} has been notified.`),
     change: (r) => resolve(r, null, `Change request sent to ${firstName(r)}.`),
+    attended: (r) => resolve(r, "Issued", `${r.id} marked as attended. It moves to your next settlement.`),
+    dispute: (r) => resolve(r, "Disputed", `Dispute opened for ${r.id}. Beverly will review it.`),
     reject: (r) => resolve(r, "removed", `${r.id} rejected. ${r.miles.toLocaleString("en")} miles returned to ${firstName(r)}.`),
   };
 

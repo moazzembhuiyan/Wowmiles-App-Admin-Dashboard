@@ -4,7 +4,7 @@ import { Info, QrCode } from "lucide-react";
 import { useState } from "react";
 import { Button, Callout, Card, CardHeader, DetailRow, PageBody, Panel, StatCard } from "@/components/ui";
 import { eur, MILE_COST } from "../data/campaigns";
-import type { Award, EventInfo } from "../data/events";
+import type { Award, EventInfo, ScanProblem } from "../data/events";
 import { ManualCodeDialog } from "./manual-code-dialog";
 
 type Props = {
@@ -13,14 +13,14 @@ type Props = {
   checkedIn: number;
   awarded: number;
   awards: Award[];
-  /** Resolve a code; returns an error message or null on success. */
-  onScan: (code: string) => string | null;
-  onSimulate: () => string | null;
+  /** Resolve a code; returns why it was refused, or null on success. */
+  onScan: (code: string) => ScanProblem | null;
+  onSimulate: () => ScanProblem | null;
 };
 
 export function CheckInScan({ event, budgetLeft, checkedIn, awarded, awards, onScan, onSimulate }: Props) {
   const [manual, setManual] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ScanProblem | null>(null);
 
   return (
     <PageBody className="gap-4">
@@ -35,8 +35,8 @@ export function CheckInScan({ event, budgetLeft, checkedIn, awarded, awards, onS
         <div className="flex flex-col gap-4">
           {error && (
             <div role="alert">
-              <Callout tone="error" title="Nothing was awarded">
-                {error}
+              <Callout tone={error.state === "Already awarded" ? "warning" : "error"} title={`${error.state}. Nothing was awarded`}>
+                {error.message}
               </Callout>
             </div>
           )}
@@ -83,9 +83,9 @@ export function CheckInScan({ event, budgetLeft, checkedIn, awarded, awards, onS
         <ManualCodeDialog
           onClose={() => setManual(false)}
           onSubmit={(code) => {
-            const message = onScan(code);
-            setError(message);
-            return message;
+            const problem = onScan(code);
+            setError(problem);
+            return problem ? `${problem.state}. ${problem.message}` : null;
           }}
         />
       )}

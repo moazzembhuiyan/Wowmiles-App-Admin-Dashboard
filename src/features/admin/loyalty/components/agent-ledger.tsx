@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Callout, Card, CardHeader, PageBody, StatCard, useToast } from "@/components/ui";
@@ -66,9 +67,11 @@ export function AgentLedger({ agent: initial }: { agent: LoyaltyAgent }) {
         </Card>
 
         <div className="flex flex-col gap-4">
-          <Button variant="primary" size="lg" onClick={() => setOpen(true)}>
-            Make an adjustment
-          </Button>
+          <Writable>
+            <Button variant="primary" size="lg" onClick={() => setOpen(true)}>
+              Make an adjustment
+            </Button>
+          </Writable>
           <Callout tone="info" title="Spending never costs a tier">
             This agent has spent {fmt(spent)} miles and is still {agent.tier}. Status points only move when miles are earned or reversed.
           </Callout>

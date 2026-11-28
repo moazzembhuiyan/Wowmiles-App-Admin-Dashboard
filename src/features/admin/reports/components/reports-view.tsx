@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Upload } from "lucide-react";
+import { Download } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
@@ -57,6 +57,19 @@ export function ReportsView() {
       ),
   }));
 
+  /** Downloads what the table currently shows (search applied) as a CSV file. */
+  const exportCsv = () => {
+    const quote = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [table.columns.map((c) => quote(c.label)), ...filtered.map((r) => table.columns.map((c) => quote(r[c.key] ?? "")))];
+    const blob = new Blob([lines.map((l) => l.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wowmiles-${tab.toLowerCase()}-report.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const selectTab = (next: ReportTab) => {
     setTab(next);
     setPage(1);
@@ -68,8 +81,8 @@ export function ReportsView() {
         title="Reports"
         subtitle={reportSubtitles[tab]}
         actions={
-          <Button className="hidden sm:inline-flex">
-            <Upload size={16} /> Export
+          <Button className="hidden sm:inline-flex" onClick={exportCsv}>
+            <Download size={16} /> Export CSV
           </Button>
         }
       />

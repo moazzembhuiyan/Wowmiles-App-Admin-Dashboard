@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleX, MessageSquareMore } from "lucide-react";
+import { CircleCheck, CircleX, MessageSquareMore, UserX } from "lucide-react";
 import { DataTable, Pill, PrimaryCell, RowActions, type Column, type MenuItem } from "@/components/ui";
 import { STATUS_TONE, type ProviderRequest } from "../data/requests";
 import type { RequestDialogState } from "./request-dialogs";
@@ -22,8 +22,14 @@ type RequestTableProps = {
   empty: string;
 };
 
-/** Decisions are only offered while the request is still waiting on the provider. */
+/** Decisions are offered while a request awaits the provider; attendance once it is upcoming. */
 function decisionItems(request: ProviderRequest, onDecide: RequestTableProps["onDecide"]): MenuItem[] {
+  if (request.status === "Upcoming") {
+    return [
+      { label: "Mark attended", icon: CircleCheck, onClick: () => onDecide({ kind: "attended", request }) },
+      { label: "Guest did not arrive", icon: UserX, danger: true, onClick: () => onDecide({ kind: "dispute", request }) },
+    ];
+  }
   if (request.status !== "Awaiting you") return [];
   return [
     { label: "Confirm booking", icon: CircleCheck, onClick: () => onDecide({ kind: "confirm", request }) },

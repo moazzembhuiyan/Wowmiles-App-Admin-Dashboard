@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleX, MessageSquareMore } from "lucide-react";
+import { CircleCheck, CircleX, MessageSquareMore, UserX } from "lucide-react";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import {
@@ -17,11 +17,13 @@ import { STATUS_TONE, firstName, formatEuro, guestsLabel, type ProviderRequest }
 import { AgreedCard, AskedForCard, SettlementCard } from "./request-facts";
 import { RequestDialogs, type RequestDecision, type RequestDialogState } from "./request-dialogs";
 
-type Outcome = "open" | "confirmed" | "rejected";
+type Outcome = "open" | "confirmed" | "rejected" | "attended" | "disputed";
 
 function respondByStat(r: ProviderRequest, outcome: Outcome) {
   if (outcome === "confirmed") return { label: "Outcome", value: "Confirmed", sub: "Agent notified" };
   if (outcome === "rejected") return { label: "Outcome", value: "Rejected", sub: "Miles returned" };
+  if (outcome === "attended") return { label: "Outcome", value: "Attended", sub: "In your next settlement" };
+  if (outcome === "disputed") return { label: "Outcome", value: "Disputed", sub: "Beverly is reviewing" };
   if (r.status !== "Awaiting you") return { label: "Outcome", value: r.respondBy, sub: r.status };
   const [day, time] = r.respondBy.split(", ");
   return { label: "Respond by", value: day, sub: time };
@@ -35,7 +37,8 @@ export function RequestDetail({ request: r }: { request: ProviderRequest }) {
   const open = r.status === "Awaiting you" && outcome === "open";
   const agent = firstName(r);
   const respond = respondByStat(r, outcome);
-  const status = outcome === "confirmed" ? "Upcoming" : r.status;
+  const upcoming = r.status === "Upcoming" && outcome === "open";
+  const status = outcome === "confirmed" ? "Upcoming" : outcome === "attended" ? "Issued" : outcome === "disputed" ? "Disputed" : r.status;
 
   const decide = (next: Outcome | null, message: string) => {
     if (next) setOutcome(next);
@@ -45,6 +48,8 @@ export function RequestDetail({ request: r }: { request: ProviderRequest }) {
   const onDecide: RequestDecision = {
     confirm: () => decide("confirmed", `${r.id} confirmed. ${agent} has been notified.`),
     change: () => decide(null, `Change request sent to ${agent}.`),
+    attended: () => decide("attended", `${r.id} marked as attended. It moves to your next settlement.`),
+    dispute: () => decide("disputed", `Dispute opened for ${r.id}. Beverly will review it.`),
     reject: () => decide("rejected", `${r.id} rejected. ${r.miles.toLocaleString("en")} miles returned to ${agent}.`),
   };
 
@@ -94,6 +99,19 @@ export function RequestDetail({ request: r }: { request: ProviderRequest }) {
           <Button size="lg" variant="primary" onClick={() => setDialog({ kind: "confirm", request: r })}>
             <CircleCheck size={16} />
             Confirm this booking
+          </Button>
+        </FormActionBar>
+      )}
+
+      {upcoming && (
+        <FormActionBar>
+          <Button size="lg" className="mr-auto text-error" onClick={() => setDialog({ kind: "dispute", request: r })}>
+            <UserX size={16} />
+            Guest did not arrive
+          </Button>
+          <Button size="lg" variant="primary" onClick={() => setDialog({ kind: "attended", request: r })}>
+            <CircleCheck size={16} />
+            Mark attended
           </Button>
         </FormActionBar>
       )}

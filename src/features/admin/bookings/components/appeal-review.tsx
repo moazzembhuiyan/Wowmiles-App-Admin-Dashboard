@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, FormActionBar, PageBody, StatCard, useToast } from "@/components/ui";
 import { eur, type Appeal } from "@/features/admin/bookings/data/booking";
+import { EvidenceRequestModal } from "./evidence-request-modal";
 import { AppealDecisionModal, type AppealRuling } from "./appeal-decision-modal";
 import { AgentCase, DecisionOutcomes, SupplierCase } from "./appeal-evidence";
 import { BackLink } from "./booking-parts";
@@ -14,12 +15,15 @@ type Decision = AppealRuling | "evidence";
 const decisionCopy: Record<Decision, string> = {
   agent: "Decided for the agent",
   supplier: "Decided for the supplier",
+  custom: "Decided on a custom value",
   evidence: "More evidence requested",
 };
 
 export function AppealReview({ appeal: a }: { appeal: Appeal }) {
   const [decision, setDecision] = useState<Decision | null>(null);
   const [pending, setPending] = useState<AppealRuling | null>(null);
+  const [askingEvidence, setAskingEvidence] = useState(false);
+  const [dueDate, setDueDate] = useState<string | null>(null);
   const { toast, show } = useToast();
   const decided = decision !== null;
 
@@ -36,8 +40,10 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
           <div className="flex items-center gap-3 rounded-[14px] bg-success-subtle px-4 py-3 text-[14px] leading-5 text-success-ink">
             <CircleCheck size={18} />
             <p>
-              {decisionCopy[decision]}. The decision is final and appears in the agent’s ledger and the supplier’s
-              statement.
+              {decisionCopy[decision]}.{" "}
+              {decision === "evidence"
+                ? `Both sides must reply by ${dueDate}.`
+                : "The decision is final and appears in the agent’s ledger and the supplier’s statement."}
             </p>
           </div>
         )}
@@ -64,12 +70,12 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
         <Button
           size="lg"
           disabled={decided}
-          onClick={() => {
-            setDecision("evidence");
-            show("Requested more evidence from both sides.");
-          }}
+          onClick={() => setAskingEvidence(true)}
         >
           Ask for more evidence
+        </Button>
+        <Button size="lg" disabled={decided} onClick={() => setPending("custom")}>
+          Decide on a custom value
         </Button>
         <Button size="lg" disabled={decided} onClick={() => setPending("supplier")}>
           Decide for supplier
@@ -79,6 +85,18 @@ export function AppealReview({ appeal: a }: { appeal: Appeal }) {
         </Button>
       </FormActionBar>
 
+      {askingEvidence && (
+        <EvidenceRequestModal
+          appeal={a}
+          onCancel={() => setAskingEvidence(false)}
+          onSend={(due) => {
+            setDueDate(due);
+            setDecision("evidence");
+            setAskingEvidence(false);
+            show("Requested more evidence from both sides.");
+          }}
+        />
+      )}
       {pending && (
         <AppealDecisionModal
           appeal={a}

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { useState, type FormEvent } from "react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle, SelectField, Textarea } from "@/components/ui";
 import { aboutOptions } from "../data/support";
@@ -13,13 +14,14 @@ export function NewRequestDialog({ onClose, onSubmit }: { onClose: () => void; o
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Partial<Record<"subject" | "message", string>>>({});
 
+  const { pending, run } = usePending();
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
     if (!subject.trim()) next.subject = "Give your request a short subject.";
     if (!message.trim()) next.message = "Tell Beverly what you need.";
     setErrors(next);
-    if (Object.keys(next).length === 0) onSubmit({ subject: subject.trim(), about, message: message.trim() });
+    if (Object.keys(next).length === 0) run(() => onSubmit({ subject: subject.trim(), about, message: message.trim() }));
   }
 
   return (
@@ -37,7 +39,7 @@ export function NewRequestDialog({ onClose, onSubmit }: { onClose: () => void; o
           <Button size="lg" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" size="lg" variant="primary">
+          <Button type="submit" size="lg" variant="primary" pending={pending}>
             Send request
           </Button>
         </ModalActions>

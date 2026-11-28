@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -62,10 +63,11 @@ export function ServiceForm({ service }: { service?: Service }) {
     show("Draft saved");
   }
 
+  const { pending, run } = usePending();
   function submit() {
     const found = validateSubmission(values, service?.id);
     setErrors(found);
-    if (Object.keys(found).length === 0) setSubmitted(true);
+    if (Object.keys(found).length === 0) run(() => setSubmitted(true));
   }
 
   function addAnother() {
@@ -78,7 +80,7 @@ export function ServiceForm({ service }: { service?: Service }) {
     <>
       <Button onClick={() => (dirty ? setDiscarding(true) : router.push(LIST_HREF))}>Cancel</Button>
       {!service && <Button onClick={saveDraft}>Save as draft</Button>}
-      <Button variant="primary" disabled={!dirty && !!service} onClick={submit}>
+      <Button variant="primary" pending={pending} disabled={!dirty && !!service} onClick={submit}>
         {service ? "Save changes" : "Submit for review"}
       </Button>
     </>

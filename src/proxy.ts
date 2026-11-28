@@ -1,5 +1,6 @@
+import { DEFAULT_ADMIN_ROLE, canViewPath, isAdminRole } from "@/features/auth/permissions";
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, isPublicPath, isRole, roleForPath, roleHome } from "@/features/auth/roles";
+import { ADMIN_ROLE_COOKIE, SESSION_COOKIE, isPublicPath, isRole, roleForPath, roleHome } from "@/features/auth/roles";
 
 /** Route guard: signed-out users go to /login; signed-in users stay inside their own portal. */
 export function proxy(request: NextRequest) {
@@ -17,6 +18,11 @@ export function proxy(request: NextRequest) {
   }
   if (!isPublicPath(pathname) && roleForPath(pathname) !== role) {
     return NextResponse.redirect(new URL(roleHome[role], request.url));
+  }
+  if (role === "admin") {
+    const stored = request.cookies.get(ADMIN_ROLE_COOKIE)?.value;
+    const adminRole = isAdminRole(stored) ? stored : DEFAULT_ADMIN_ROLE;
+    if (!canViewPath(adminRole, pathname)) return NextResponse.redirect(new URL("/", request.url));
   }
   return NextResponse.next();
 }

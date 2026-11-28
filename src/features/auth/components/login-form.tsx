@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { startRouteProgress } from "@/components/layout/route-progress-events";
 import { demoUsers, authenticate } from "@/features/auth/data/demo-users";
 import type { AuthPortal } from "@/features/auth/portal";
+import { ADMIN_ROLE_LABEL } from "@/features/auth/permissions";
 import { roleHome } from "@/features/auth/roles";
 import { startSession } from "@/features/auth/session";
 import { isEmail } from "@/features/auth/validation";
@@ -28,7 +29,7 @@ function DemoCredentials({ onPick }: { onPick: (user: (typeof demoUsers)[number]
               onClick={() => onPick(user)}
               className="w-full rounded-lg px-2 py-1.5 text-left text-[13px] leading-5 text-ink hover:bg-surface"
             >
-              <span className="font-semibold capitalize">{user.role}</span>
+              <span className="font-semibold capitalize">{user.adminRole ? ADMIN_ROLE_LABEL[user.adminRole] : user.role}</span>
               <span className="text-ink-tertiary">
                 {" "}· {user.email} / {user.password}
               </span>
@@ -54,7 +55,7 @@ export function LoginForm({ portal }: { portal: Pick<AuthPortal, "audience" | "e
     if (Object.keys(next).length === 0) {
       const user = authenticate(email, password);
       if (user) {
-        startSession(user.role);
+        startSession(user.role, user.adminRole);
         setPending(true);
         startRouteProgress();
         window.location.assign(roleHome[user.role]);

@@ -1,4 +1,5 @@
 import { Button, LinkButton, Overlay } from "@/components/ui";
+import { Writable } from "@/features/auth/can";
 import type { Announcement } from "@/features/admin/notifications/data/notifications";
 
 export function AnnouncementDetails({ announcement: a, onClose }: { announcement: Announcement; onClose: () => void }) {
@@ -16,7 +17,9 @@ export function AnnouncementDetails({ announcement: a, onClose }: { announcement
       footer={
         <>
           <Button onClick={onClose}>Close</Button>
-          <LinkButton href="/notifications/compose">Reuse as new</LinkButton>
+          <Writable>
+            <LinkButton href="/notifications/compose">Reuse as new</LinkButton>
+          </Writable>
         </>
       }
     >

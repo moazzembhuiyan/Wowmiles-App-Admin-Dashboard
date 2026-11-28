@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
@@ -119,6 +120,7 @@ export function BookingList() {
             }}
           />
           {tab !== "Confirmed" && (
+            <Writable>
             <Button
               variant="primary"
               disabled={!selectedIds.length}
@@ -129,6 +131,7 @@ export function BookingList() {
               <Check size={16} />
               Confirm {selectedIds.length} selected
             </Button>
+            </Writable>
           )}
         </div>
       </div>

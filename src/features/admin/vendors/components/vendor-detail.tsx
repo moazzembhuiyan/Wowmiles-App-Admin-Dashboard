@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { useState } from "react";
 import { Settings } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
@@ -26,9 +27,11 @@ export function VendorDetail({ vendor }: { vendor: Vendor }) {
   ];
 
   const editButton = (className: string) => (
-    <Button className={className} onClick={() => setEditing(true)}>
-      <Settings size={16} /> Edit terms
-    </Button>
+    <Writable>
+      <Button className={className} onClick={() => setEditing(true)}>
+        <Settings size={16} /> Edit terms
+      </Button>
+    </Writable>
   );
 
   return (

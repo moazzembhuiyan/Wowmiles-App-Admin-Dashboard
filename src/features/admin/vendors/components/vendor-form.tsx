@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Callout, Field, FormActionBar, Input, LinkButton, Panel, SelectField, SuccessModal } from "@/components/ui";
@@ -42,10 +43,11 @@ export function VendorForm() {
     setFee(CATEGORY_DEFAULTS[next].fee);
   }
 
+  const { pending, run } = usePending();
   function submit() {
     const found = validate({ legal, trading, link, rate, fee });
     setErrors(found);
-    if (Object.keys(found).length === 0) setAdded(true);
+    if (Object.keys(found).length === 0) run(() => setAdded(true));
   }
 
   const slug = slugify(trading);
@@ -108,7 +110,7 @@ export function VendorForm() {
         <LinkButton href="/vendors" variant="secondary">
           Cancel
         </LinkButton>
-        <Button variant="primary" onClick={submit}>
+        <Button variant="primary" pending={pending} onClick={submit}>
           Add vendor
         </Button>
       </FormActionBar>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { XCircle } from "lucide-react";
@@ -71,12 +72,13 @@ export function NewEventForm() {
   const rounded = Math.min(1000, Math.max(100, Math.round(milesNum / 100) * 100));
   const needsRounding = Number.isFinite(milesNum) && form.miles !== "" && milesNum !== rounded;
 
+  const { pending, run } = usePending();
   const submit = () => {
     const next = validate(form);
     setErrors(next);
     if (Object.keys(next).length) return;
     if (needsRounding) set("miles", String(rounded));
-    setCreated(true);
+    run(() => setCreated(true));
   };
 
   const errorCount = Object.values(errors).filter(Boolean).length;
@@ -167,7 +169,7 @@ export function NewEventForm() {
         <LinkButton href="/events" variant="secondary" size="lg">
           Cancel
         </LinkButton>
-        <Button variant="primary" size="lg" onClick={submit}>
+        <Button variant="primary" size="lg" pending={pending} onClick={submit}>
           Create event
         </Button>
       </FormActionBar>

@@ -5,6 +5,7 @@ import {
   Building2,
   BriefcaseBusiness,
   CreditCard,
+  Gift,
   Globe,
   House,
   LockKeyhole,
@@ -40,6 +41,7 @@ const vendorConfig: PortalConfig = {
       label: "Finance",
       items: [
         { label: "Commissions", href: "/vendor/commissions", icon: TrendingUp },
+        { label: "Redemptions", href: "/vendor/redemptions", icon: Gift },
         { label: "Subscription", href: "/vendor/subscription", icon: CreditCard },
       ],
     },

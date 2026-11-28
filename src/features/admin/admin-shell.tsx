@@ -20,6 +20,9 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useAdminRole } from "@/features/auth/can";
+import { ADMIN_ROLE_LABEL, areaForPath, can } from "@/features/auth/permissions";
+import { demoUsers } from "@/features/auth/data/demo-users";
 import { AppShell } from "@/components/layout/app-shell";
 import type { PortalConfig } from "@/components/layout/portal-config";
 
@@ -72,6 +75,24 @@ const adminConfig: PortalConfig = {
     "12 agencies are waiting for verification and 148 bookings need a supplier response.",
 };
 
+/** Sidebar and user card follow the signed-in admin role; areas the role cannot open are hidden. */
 export function AdminShell({ children }: { children: ReactNode }) {
-  return <AppShell config={adminConfig}>{children}</AppShell>;
+  const role = useAdminRole();
+  const person = demoUsers.find((u) => u.adminRole === role);
+  const config: PortalConfig = {
+    ...adminConfig,
+    navigation: adminConfig.navigation
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => {
+          const area = areaForPath(item.href);
+          return !area || can(role, `${area}.view`);
+        }),
+      }))
+      .filter((group) => group.items.length > 0),
+    user: person
+      ? { initials: person.initials, name: person.name, role: ADMIN_ROLE_LABEL[role] }
+      : { ...adminConfig.user, role: ADMIN_ROLE_LABEL[role] },
+  };
+  return <AppShell config={config}>{children}</AppShell>;
 }

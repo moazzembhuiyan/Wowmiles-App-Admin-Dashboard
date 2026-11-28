@@ -1,4 +1,5 @@
 import { Check, CircleX, TriangleAlert } from "lucide-react";
+import { Writable } from "@/features/auth/can";
 import { Button, Card, Eyebrow, Pill, type PillTone } from "@/components/ui";
 import { commissionFor, eur, milesFor, type Booking } from "@/features/admin/bookings/data/booking";
 import { InfoNote } from "./booking-parts";
@@ -54,6 +55,7 @@ export function DecisionCard({ booking: b, outcome, reminders, onConfirm, onRemi
         </OutcomeSummary>
       )}
 
+      <Writable>
       <div className="flex flex-col gap-2.5">
         <Button variant="primary" disabled={!open} onClick={onConfirm} className="h-11">
           <Check size={16} />
@@ -77,6 +79,7 @@ export function DecisionCard({ booking: b, outcome, reminders, onConfirm, onRemi
           </button>
         )}
       </div>
+      </Writable>
       <InfoNote>
         {open
           ? `Confirming credits ${miles} miles to the agent immediately and bills ${b.supplier} ${eur(commission)}.`

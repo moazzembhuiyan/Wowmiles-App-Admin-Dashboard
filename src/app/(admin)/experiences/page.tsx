@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
+import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
 import { LinkButton, PageBody } from "@/components/ui";
 import { ProviderList } from "@/features/admin/experiences/components/provider-list";
@@ -13,10 +14,12 @@ export default function ExperiencesPage() {
         title="Experience providers"
         subtitle="Listings, availability and redemptions to confirm"
         actions={
-          <LinkButton href="/experiences/new">
+          <Can permission="experiences.write">
+            <LinkButton href="/experiences/new">
             <Plus size={17} />
             Add provider
           </LinkButton>
+          </Can>
         }
       />
       <PageBody>

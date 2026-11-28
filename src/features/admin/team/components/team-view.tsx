@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { useMemo, useState } from "react";
 import { Clock, Eye, Plus, Settings, XCircle } from "lucide-react";
 import { PageMeta } from "@/components/layout/page-meta";
@@ -72,9 +73,11 @@ export function TeamView() {
         title="Team & roles"
         subtitle="Who can sign in to the console, and what they can do"
         actions={
-          <Button variant="primary" onClick={() => setDialog({ kind: "invite" })}>
-            <Plus size={16} /> <span className="hidden sm:inline">Invite admin</span>
-          </Button>
+          <Writable>
+            <Button variant="primary" onClick={() => setDialog({ kind: "invite" })}>
+              <Plus size={16} /> <span className="hidden sm:inline">Invite admin</span>
+            </Button>
+          </Writable>
         }
       />
       <PageBody className="!pt-8">

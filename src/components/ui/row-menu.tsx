@@ -2,7 +2,7 @@
 
 import { Eye, MoreVertical, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type MouseEvent } from "react";
+import { createContext, useContext, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { useDismiss } from "@/lib/use-dismiss";
@@ -17,6 +17,12 @@ export type MenuItem = {
   divider?: boolean;
 };
 
+/**
+ * Lets a portal narrow every row menu beneath it (e.g. hide write actions for a read-only role).
+ * Defaults to showing everything.
+ */
+export const MenuFilterContext = createContext<(items: MenuItem[]) => MenuItem[]>((items) => items);
+
 const MENU_WIDTH = 208;
 const ITEM_HEIGHT = 40;
 const GAP = 4;
@@ -29,7 +35,9 @@ const iconButton =
  * overflow-hidden tables never clip it; it flips above when there is no room
  * below and closes on outside click, Escape, scroll and resize.
  */
-export function RowMenu({ items, label = "Row actions" }: { items: MenuItem[]; label?: string }) {
+export function RowMenu({ items: allItems, label = "Row actions" }: { items: MenuItem[]; label?: string }) {
+  const filter = useContext(MenuFilterContext);
+  const items = filter(allItems);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -48,6 +56,8 @@ export function RowMenu({ items, label = "Row actions" }: { items: MenuItem[]; l
       left: Math.max(8, rect.right - MENU_WIDTH),
     });
   };
+
+  if (items.length === 0) return null;
 
   return (
     <>

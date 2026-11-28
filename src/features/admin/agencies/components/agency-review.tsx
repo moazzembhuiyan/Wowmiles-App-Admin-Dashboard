@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { AlertCircle, Check, CheckCircle2, Clock, Eye, Upload, XCircle } from "lucide-react";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
@@ -57,6 +58,7 @@ export function AgencyReview({ agency }: { agency: Agency }) {
                 <p className="mt-3 text-[15px] leading-5 text-ink-tertiary">
                   Approving activates {agency.agents} agent accounts immediately.
                 </p>
+                <Writable>
                 <div className="mt-4 flex flex-col gap-3">
                   <Button variant="primary" onClick={approve}>
                     <Check size={16} /> Approve agency
@@ -68,6 +70,7 @@ export function AgencyReview({ agency }: { agency: Agency }) {
                     <XCircle size={16} /> Reject
                   </Button>
                 </div>
+                </Writable>
               </>
             ) : (
               <div className="mt-3 flex flex-col gap-4">
@@ -81,6 +84,7 @@ export function AgencyReview({ agency }: { agency: Agency }) {
                     ? `${agency.name} is verified and active. ${agency.agents} agent accounts can sign in.`
                     : `${agency.name} is ${status.toLowerCase()}. Agent accounts cannot sign in.`}
                 </p>
+                <Writable>
                 {status === "Active" ? (
                   <Button onClick={() => setDialog("suspend")}>
                     <Clock size={16} /> Suspend agency
@@ -90,6 +94,7 @@ export function AgencyReview({ agency }: { agency: Agency }) {
                     <Check size={16} /> {status === "Suspended" ? "Reinstate agency" : "Approve agency"}
                   </Button>
                 )}
+                </Writable>
               </div>
             )}
           </Card>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { MILE_COST } from "../data/campaigns";
-import { agents, clockTime, findAgent, presets, recentAwards, type Agent, type Award, type EventInfo } from "../data/events";
+import { UNAUTHORISED_CODE, agents, clockTime, findAgent, presets, recentAwards, type Agent, type Award, type EventInfo, type ScanProblem } from "../data/events";
 import { CheckInAward } from "./check-in-award";
 import { CheckInResult } from "./check-in-result";
 import { CheckInScan } from "./check-in-scan";
@@ -26,19 +26,32 @@ export function CheckInFlow({ event }: { event: EventInfo }) {
   const backToScan = () => setStage({ kind: "scan" });
   const minAward = presets[0] * MILE_COST;
 
-  /** Returns an error message when the code cannot be used, otherwise moves on to the award step. */
-  function scan(code: string): string | null {
-    if (budgetLeft < minAward) return "The event budget is spent. Scanning stops until you top it up.";
+  /** Returns the reason a code cannot be used, otherwise moves on to the award step. */
+  function scan(code: string): ScanProblem | null {
+    if (budgetLeft < minAward) {
+      return { state: "Budget exhausted", message: "The event budget is spent. Scanning stops until you top it up." };
+    }
+    if (code.trim().toUpperCase() === UNAUTHORISED_CODE) {
+      return { state: "Not authorised", message: "This agent is not registered for this event, or your account cannot award here." };
+    }
     const agent = findAgent(code);
-    if (!agent) return "Code not recognised. It may be for another event, expired or not a WowMiles code.";
-    if (awards.some((a) => a.name === agent.name)) return `${agent.name} has already been awarded miles at this event. Nothing was issued.`;
+    if (!agent) {
+      return { state: "Code not recognised", message: "It may be for another event, expired or not a WowMiles code." };
+    }
+    const earlier = awards.find((a) => a.name === agent.name);
+    if (earlier) {
+      return {
+        state: "Already awarded",
+        message: `${agent.name} was awarded ${earlier.miles} miles at ${earlier.time}. Nothing more was issued.`,
+      };
+    }
     setStage({ kind: "award", agent, scannedAt: clockTime() });
     return null;
   }
 
-  function simulateScan(): string | null {
+  function simulateScan(): ScanProblem | null {
     const next = agents.find((a) => !awards.some((w) => w.name === a.name));
-    return next ? scan(next.code) : "Every demo agent has already been awarded.";
+    return next ? scan(next.code) : { state: "Already awarded", message: "Every demo agent has already been awarded." };
   }
 
   function award(agent: Agent, miles: number) {

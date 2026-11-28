@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
@@ -40,6 +41,7 @@ export function RewardForm() {
 
   const value = Number.isFinite(num(miles)) && num(miles) > 0 ? num(miles) * 0.1 : null;
 
+  const { pending, run } = usePending();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const next: Errors = {};
@@ -50,7 +52,7 @@ export function RewardForm() {
       next.stock = "Enter the available stock.";
     }
     setErrors(next);
-    if (Object.keys(next).length === 0) setCreated(true);
+    if (Object.keys(next).length === 0) run(() => setCreated(true));
   };
 
   return (
@@ -61,7 +63,7 @@ export function RewardForm() {
             <LinkButton href="/rewards" variant="secondary" size="lg">
               Cancel
             </LinkButton>
-            <Button type="submit" variant="primary" size="lg">
+            <Button type="submit" variant="primary" size="lg" pending={pending}>
               Create reward
             </Button>
           </>

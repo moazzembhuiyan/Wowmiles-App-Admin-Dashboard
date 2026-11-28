@@ -43,6 +43,15 @@ export const recentAwards: Award[] = [
   { name: "Yara Nasr", agency: "Atlas Tours", time: "14:08", miles: 200 },
 ];
 
+/** Result of a lookup that cannot lead to an award. */
+export type ScanProblem = {
+  state: "Already awarded" | "Budget exhausted" | "Not authorised" | "Code not recognised";
+  message: string;
+};
+
+/** Demo code for an agent who is not registered for the event, so the lookup is refused. */
+export const UNAUTHORISED_CODE = "WM-GUEST-0000";
+
 export const findAgent = (code: string) => agents.find((a) => a.code === code.trim().toUpperCase());
 
 export const clockTime = (date = new Date()) =>

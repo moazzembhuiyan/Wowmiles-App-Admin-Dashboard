@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { Calendar } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -43,6 +44,7 @@ export function CampaignForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState(false);
 
+  const { pending, run } = usePending();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const next: Errors = {};
@@ -54,7 +56,7 @@ export function CampaignForm() {
     const b = Number(budget.replace(/[€,\s]/g, ""));
     if (!budget.trim() || !(b > 0)) next.budget = "A campaign cannot go live without a budget.";
     setErrors(next);
-    if (Object.keys(next).length === 0) setCreated(true);
+    if (Object.keys(next).length === 0) run(() => setCreated(true));
   };
 
   return (
@@ -65,7 +67,7 @@ export function CampaignForm() {
             <LinkButton href="/campaigns" variant="secondary" size="lg">
               Cancel
             </LinkButton>
-            <Button type="submit" variant="primary" size="lg">
+            <Button type="submit" variant="primary" size="lg" pending={pending}>
               Create campaign
             </Button>
           </>

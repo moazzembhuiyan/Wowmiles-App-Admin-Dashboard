@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { useState } from "react";
 import { Send } from "lucide-react";
 import { Button, Card, CardHeader, Textarea } from "@/components/ui";
@@ -33,6 +34,7 @@ export function TicketThread({ messages, onSend }: { messages: Message[]; onSend
           ))}
         </div>
       </Card>
+      <Writable>
       <Card>
         <CardHeader title="Reply" />
         <div className="flex flex-col gap-3 px-5 pb-[18px]">
@@ -51,6 +53,7 @@ export function TicketThread({ messages, onSend }: { messages: Message[]; onSend
           </div>
         </div>
       </Card>
+      </Writable>
     </>
   );
 }

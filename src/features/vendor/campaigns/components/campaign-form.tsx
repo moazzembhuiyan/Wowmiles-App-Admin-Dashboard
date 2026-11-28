@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { Calendar } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -86,11 +87,12 @@ export function CampaignForm() {
     window.setTimeout(() => router.push("/vendor/campaigns"), 900);
   }
 
+  const { pending, run } = usePending();
   function launch(e: FormEvent) {
     e.preventDefault();
     const next = validate(values);
     setErrors(next);
-    if (Object.keys(next).length === 0) setLaunched(true);
+    if (Object.keys(next).length === 0) run(() => setLaunched(true));
   }
 
   return (
@@ -105,7 +107,7 @@ export function CampaignForm() {
             <Button size="lg" onClick={saveDraft} disabled={saved}>
               Save as draft
             </Button>
-            <Button type="submit" variant="primary" size="lg" disabled={saved}>
+            <Button type="submit" variant="primary" size="lg" pending={pending} disabled={saved}>
               Launch campaign
             </Button>
           </>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePending } from "@/lib/use-pending";
 import { CircleCheck, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button, Callout, Field, Input, Modal, ModalActions, ModalTitle, SelectField } from "@/components/ui";
@@ -25,6 +26,7 @@ export function InviteDialog({ seatsUsed, seatLimit, existingEmails, onClose, on
   const [sent, setSent] = useState(false);
   const full = seatsUsed >= seatLimit;
 
+  const { pending, run } = usePending();
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: Errors = {};
@@ -33,8 +35,10 @@ export function InviteDialog({ seatsUsed, seatLimit, existingEmails, onClose, on
     else if (existingEmails.includes(email.trim().toLowerCase())) next.email = "This person is already on your team.";
     setErrors(next);
     if (Object.keys(next).length) return;
-    onInvite({ name: name.trim(), email: email.trim(), role });
-    setSent(true);
+    run(() => {
+      onInvite({ name: name.trim(), email: email.trim(), role });
+      setSent(true);
+    });
   }
 
   if (sent) {
@@ -86,7 +90,7 @@ export function InviteDialog({ seatsUsed, seatLimit, existingEmails, onClose, on
           <Button size="lg" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" size="lg" variant="primary" disabled={full}>
+          <Button type="submit" size="lg" variant="primary" pending={pending} disabled={full}>
             Send invite
           </Button>
         </ModalActions>

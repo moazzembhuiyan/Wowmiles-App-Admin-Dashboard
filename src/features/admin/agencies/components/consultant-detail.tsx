@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import Link from "next/link";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
@@ -63,6 +64,7 @@ export function ConsultantDetail({ consultant }: { consultant: Consultant }) {
           >
             View ledger
           </Link>
+          <Writable>
           {suspended ? (
             <Button
               size="lg"
@@ -79,6 +81,7 @@ export function ConsultantDetail({ consultant }: { consultant: Consultant }) {
               Suspend access
             </Button>
           )}
+          </Writable>
           <Callout tone="info" title={suspended ? "Access suspended" : "Suspending stops earning"}>
             {suspended
               ? "This agent is signed out and cannot register bookings or redeem rewards. Their balance is kept."

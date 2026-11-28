@@ -1,5 +1,6 @@
 "use client";
 
+import { Writable } from "@/features/auth/can";
 import { useMemo, useState } from "react";
 import { Award } from "lucide-react";
 import { Button, DataTable, Pill, PrimaryCell, useToast } from "@/components/ui";
@@ -51,9 +52,11 @@ export function EventAttendance({ event }: { event: EventRow }) {
         title={event.name}
         subtitle={`${event.sponsor} · ${event.dates} · ${event.venue}`}
         actions={
-          <Button variant="primary" onClick={() => openAward()}>
-            <Award size={16} /> <span className="hidden sm:inline">Award miles</span>
-          </Button>
+          <Writable>
+            <Button variant="primary" onClick={() => openAward()}>
+              <Award size={16} /> <span className="hidden sm:inline">Award miles</span>
+            </Button>
+          </Writable>
         }
       />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -81,7 +84,11 @@ export function EventAttendance({ event }: { event: EventRow }) {
               cell: (r) => (r.miles ? <Pill tone="success">Awarded</Pill> : <Pill tone="warning">Not awarded</Pill>),
             },
           ]}
-          actions={(r) => (r.miles === null ? <Button onClick={() => openAward(r.id)}>Award</Button> : null)}
+          actions={(r) => (r.miles === null ? (
+              <Writable>
+                <Button onClick={() => openAward(r.id)}>Award</Button>
+              </Writable>
+            ) : null)}
         />
 
         <div className="flex flex-col gap-4">
