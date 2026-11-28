@@ -1,0 +1,111 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, Pill, useToast } from "@/components/ui";
+import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/data/rewards";
+import { fulfilmentTone } from "./fulfilment";
+import { FulfilmentSteps } from "./fulfilment-steps";
+
+const MILE_VALUE_EUR = 0.1;
+const REDIRECT_DELAY_MS = 1200;
+
+const eur = (n: number) => `€${n.toFixed(2)}`;
+
+export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) {
+  const router = useRouter();
+  const [status, setStatus] = useState<FulfilmentStatus>(r.status);
+  const [confirming, setConfirming] = useState(false);
+  const { toast, show } = useToast();
+
+  const closed = status === "Delivered" || status === "Refunded";
+  const miles = r.miles.toLocaleString("en");
+
+  const refund = () => {
+    setStatus("Refunded");
+    setConfirming(false);
+    show(`${r.id} refunded.`);
+    window.setTimeout(() => router.push("/rewards/redemptions"), REDIRECT_DELAY_MS);
+  };
+
+  return (
+    <>
+      <FormFrame
+        actions={
+          <>
+            <Button size="lg" disabled={closed} onClick={() => setConfirming(true)}>
+              Cancel and refund
+            </Button>
+            <Button
+              size="lg"
+              variant="primary"
+              disabled={closed}
+              onClick={() => {
+                setStatus("Delivered");
+                show(`${r.id} marked as delivered.`);
+              }}
+            >
+              Mark as delivered
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex flex-col gap-4">
+            <Panel title="Redemption">
+              <div className="-mt-1">
+                <DetailRow label="Agent" sub={`${r.agency} · ${r.tier}`} value={r.agent} />
+                <DetailRow label="Reward" sub={r.rewardSub} value={r.reward} />
+                <DetailRow
+                  label="Paid in miles"
+                  sub={`${miles} miles at ${eur(MILE_VALUE_EUR)}`}
+                  value={eur(r.miles * MILE_VALUE_EUR)}
+                />
+                <DetailRow
+                  label="Paid in cash"
+                  sub={r.cash > 0 ? "Miles plus cash reward" : "Not a miles plus cash reward"}
+                  value={eur(r.cash)}
+                />
+                <DetailRow label="Cost to Beverly" sub="What the supplier invoices" value={eur(r.cost)} />
+                <DetailRow label="Status" value={<Pill tone={fulfilmentTone[status]}>{status}</Pill>} />
+              </div>
+            </Panel>
+
+            <Panel title="Fulfilment" subtitle="Each step is written to the ledger">
+              <FulfilmentSteps redemption={r} status={status} />
+            </Panel>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <Panel title="Voucher">
+              <div className="-mt-1">
+                <DetailRow label="Code" value={r.code} />
+                <DetailRow
+                  label="Voucher expires"
+                  sub="The miles themselves do not"
+                  value={r.expires === "n/a" ? "No expiry" : r.expires}
+                />
+              </div>
+            </Panel>
+            <Callout tone="info" title="Refunds go back as miles">
+              Cancelling returns {miles} miles to the agent as a new ledger entry. The original debit
+              is never edited.
+            </Callout>
+          </div>
+        </div>
+      </FormFrame>
+
+      {confirming && (
+        <ConfirmModal
+          title="Cancel and refund"
+          danger
+          confirmLabel="Cancel and refund"
+          body={`${miles} miles will be returned to ${r.agent} as a new ledger entry.`}
+          onCancel={() => setConfirming(false)}
+          onConfirm={refund}
+        />
+      )}
+      {toast}
+    </>
+  );
+}

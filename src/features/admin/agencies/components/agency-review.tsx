@@ -1,0 +1,176 @@
+"use client";
+
+import { AlertCircle, Check, CheckCircle2, Clock, Eye, Upload, XCircle } from "lucide-react";
+import { useState } from "react";
+import { PageMeta } from "@/components/layout/page-meta";
+import { Button, Card, CardHeader, Eyebrow, PageBody, useToast } from "@/components/ui";
+import { agencyBucket, agencyChecks, type Agency, type AgencyStatus } from "@/features/admin/agencies/data/agency";
+import { AgencyDecisionDialog, type DecisionKind } from "./agency-decision-dialog";
+import { BackLink } from "@/components/ui/back-link";
+
+const decisionOutcome: Record<DecisionKind, { status: AgencyStatus; message: (a: Agency) => string }> = {
+  reject: { status: "Rejected", message: (a) => `${a.name} rejected.` },
+  document: { status: "Document unclear", message: (a) => `Document request sent to ${a.contactName}.` },
+  suspend: { status: "Suspended", message: (a) => `${a.name} suspended.` },
+};
+
+export function AgencyReview({ agency }: { agency: Agency }) {
+  const [status, setStatus] = useState<AgencyStatus>(agency.status);
+  const [dialog, setDialog] = useState<DecisionKind | null>(null);
+  const { toast, show } = useToast();
+
+  const bucket = agencyBucket({ status, showInPendingView: status === agency.status && agency.showInPendingView });
+  const subtitle =
+    bucket === "pending"
+      ? `Awaiting verification · submitted ${agency.submitted}`
+      : `${status} · submitted ${agency.submitted}`;
+
+  const approve = () => {
+    setStatus("Active");
+    show(`${agency.name} approved. ${agency.agents} agent accounts activated.`);
+  };
+
+  const decide = (kind: DecisionKind) => {
+    const outcome = decisionOutcome[kind];
+    setStatus(outcome.status);
+    show(outcome.message(agency));
+    setDialog(null);
+  };
+
+  return (
+    <PageBody>
+      <PageMeta title={agency.name} subtitle={subtitle} />
+      <BackLink href="/agencies">All agencies</BackLink>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex flex-col gap-6">
+          <DocumentCard agency={agency} onDownload={() => show("Download started.")} />
+          <SubmittedDetails agency={agency} />
+        </div>
+
+        <div className="flex flex-col gap-5">
+          <ChecksCard agency={agency} />
+          <Card className="p-5">
+            <Eyebrow>Decision</Eyebrow>
+            {bucket === "pending" ? (
+              <>
+                <p className="mt-3 text-[15px] leading-5 text-ink-tertiary">
+                  Approving activates {agency.agents} agent accounts immediately.
+                </p>
+                <div className="mt-4 flex flex-col gap-3">
+                  <Button variant="primary" onClick={approve}>
+                    <Check size={16} /> Approve agency
+                  </Button>
+                  <Button onClick={() => setDialog("document")}>
+                    <Upload size={16} /> Ask for a better document
+                  </Button>
+                  <Button className="border-error text-error-ink hover:bg-error-subtle" onClick={() => setDialog("reject")}>
+                    <XCircle size={16} /> Reject
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="mt-3 flex flex-col gap-4">
+                <p role="status" className="flex items-start gap-2 text-[15px] leading-5 text-ink-tertiary">
+                  {status === "Active" ? (
+                    <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-success" />
+                  ) : (
+                    <XCircle size={18} className="mt-0.5 shrink-0 text-ink-tertiary" />
+                  )}
+                  {status === "Active"
+                    ? `${agency.name} is verified and active. ${agency.agents} agent accounts can sign in.`
+                    : `${agency.name} is ${status.toLowerCase()}. Agent accounts cannot sign in.`}
+                </p>
+                {status === "Active" ? (
+                  <Button onClick={() => setDialog("suspend")}>
+                    <Clock size={16} /> Suspend agency
+                  </Button>
+                ) : (
+                  <Button variant="primary" onClick={approve}>
+                    <Check size={16} /> {status === "Suspended" ? "Reinstate agency" : "Approve agency"}
+                  </Button>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <AgencyDecisionDialog kind={dialog} agencyName={agency.name} onClose={() => setDialog(null)} onSubmit={decide} />
+      {toast}
+    </PageBody>
+  );
+}
+
+function DocumentCard({ agency, onDownload }: { agency: Agency; onDownload: () => void }) {
+  return (
+    <Card>
+      <CardHeader
+        title={agency.document.title}
+        action={
+          <button type="button" onClick={onDownload} className="flex items-center gap-2 text-[15px] font-medium text-brand hover:underline">
+            <Upload size={16} /> Download
+          </button>
+        }
+      />
+      <div className="mx-5 mb-5 flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl bg-surface-alt px-4 py-10 text-center">
+        <span className="flex size-[52px] items-center justify-center rounded-2xl bg-surface text-ink-tertiary shadow-card">
+          <Eye size={22} />
+        </span>
+        <div>
+          <p className="break-all text-[18px] font-medium leading-6 text-ink">{agency.document.file}</p>
+          <p className="mt-1 text-[14px] text-ink-tertiary">{agency.document.size}</p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function SubmittedDetails({ agency }: { agency: Agency }) {
+  const rows: [string, string][] = [
+    ["Legal name", agency.legalName],
+    ["Trading name", agency.name],
+    ["Verification route", agency.routeType],
+    [agency.routeType, agency.routeNumber],
+    ["Country", agency.country],
+    ["Primary contact", `${agency.contactName} · ${agency.contactEmail}`],
+    ["Agents registered", String(agency.agents)],
+    ["Submitted", agency.submittedOn],
+  ];
+  return (
+    <Card>
+      <CardHeader title="What the agency submitted" />
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k} className="grid gap-1 border-t border-hairline px-5 py-3.5 sm:grid-cols-[256px_1fr] sm:items-center sm:gap-4">
+            <dt className="text-[15px] text-ink-tertiary">{k}</dt>
+            <dd className="break-words text-[17px] leading-6 text-ink">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+function ChecksCard({ agency }: { agency: Agency }) {
+  return (
+    <Card className="p-5">
+      <Eyebrow>Automated checks</Eyebrow>
+      <ul className="mt-3 flex flex-col gap-3.5">
+        {agencyChecks(agency).map((c) => (
+          <li key={c.title} className="flex items-start gap-2.5">
+            {c.ok ? (
+              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-success" />
+            ) : (
+              <AlertCircle size={20} className="mt-0.5 shrink-0 text-error" />
+            )}
+            <div>
+              <p className="text-[15px] font-medium leading-5 text-ink">{c.title}</p>
+              <p className={`text-[12px] leading-4 ${c.ok ? "text-ink-tertiary" : "text-error-ink"}`}>{c.detail}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

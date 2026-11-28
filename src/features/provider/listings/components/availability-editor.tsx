@@ -1,0 +1,90 @@
+"use client";
+
+import { useState } from "react";
+import { Button, ConfirmModal, FormFrame, useToast } from "@/components/ui";
+import { defaultAvailability, formatRange, type Availability, type BlockedDate } from "../data/availability";
+import { BlockDateModal } from "./block-date-modal";
+import { BlockedDatesCard } from "./blocked-dates-card";
+import { MonthSummary } from "./month-summary";
+import { WeekCard, type WeekErrors } from "./week-card";
+
+function validate(a: Availability): WeekErrors {
+  const errors: WeekErrors = {};
+  if (a.days.length === 0) errors.days = "Pick at least one day.";
+  if (!a.departure) errors.departure = "Set a departure time.";
+  if (!Number.isInteger(a.places) || a.places < 1) errors.places = "Enter a whole number of places, 1 or more.";
+  return errors;
+}
+
+export function AvailabilityEditor() {
+  const [saved, setSaved] = useState<Availability>(defaultAvailability);
+  const [value, setValue] = useState<Availability>(defaultAvailability);
+  const [errors, setErrors] = useState<WeekErrors>({});
+  const [blocking, setBlocking] = useState(false);
+  const [unblocking, setUnblocking] = useState<BlockedDate | null>(null);
+  const { toast, show } = useToast();
+
+  const dirty = JSON.stringify(value) !== JSON.stringify(saved);
+
+  const change = <K extends "days" | "departure" | "places" | "noticeHours">(key: K, next: Availability[K]) => {
+    setValue((v) => ({ ...v, [key]: next }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const addBlock = (block: Omit<BlockedDate, "id">) => {
+    const next = [...value.blocked, { ...block, id: `b-${Date.now()}` }].sort((a, b) => a.from.localeCompare(b.from));
+    setValue((v) => ({ ...v, blocked: next }));
+    setBlocking(false);
+    show(`${formatRange(block.from, block.to)} blocked. Save to publish it.`);
+  };
+
+  const removeBlock = (block: BlockedDate) => {
+    setValue((v) => ({ ...v, blocked: v.blocked.filter((b) => b.id !== block.id) }));
+    setUnblocking(null);
+    show(`${formatRange(block.from, block.to)} reopened. Save to publish it.`);
+  };
+
+  const save = () => {
+    const found = validate(value);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    setSaved(value);
+    show("Availability saved");
+  };
+
+  return (
+    <FormFrame
+      actions={
+        <>
+          {dirty && <span className="mr-auto text-[14px] text-ink-tertiary">You have unsaved changes</span>}
+          <Button onClick={() => setBlocking(true)}>Block a date</Button>
+          <Button variant="primary" disabled={!dirty} onClick={save}>
+            Save changes
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-5 lg:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <WeekCard value={value} errors={errors} onChange={change} />
+          <BlockedDatesCard blocked={value.blocked} onAdd={() => setBlocking(true)} onRemove={setUnblocking} />
+        </div>
+        <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[340px]">
+          <MonthSummary />
+        </aside>
+      </div>
+
+      {blocking && <BlockDateModal onSubmit={addBlock} onClose={() => setBlocking(false)} />}
+      {unblocking && (
+        <ConfirmModal
+          title="Reopen these dates?"
+          body={`Agents will be able to pick ${formatRange(unblocking.from, unblocking.to)} again once you save.`}
+          confirmLabel="Reopen dates"
+          onConfirm={() => removeBlock(unblocking)}
+          onCancel={() => setUnblocking(null)}
+        />
+      )}
+      {toast}
+    </FormFrame>
+  );
+}

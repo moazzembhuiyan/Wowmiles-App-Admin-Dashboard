@@ -1,0 +1,150 @@
+"use client";
+
+import { CircleX, Clock, Eye, Plus, Settings } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useGlobalSearch } from "@/components/layout/search-context";
+import {
+  ConfirmModal,
+  DataTable,
+  DetailsModal,
+  Pill,
+  RowActions,
+  SegmentedLinks,
+  useToast,
+  type Column,
+  type PillTone,
+} from "@/components/ui";
+import { rewards as seed, type Reward, type RewardStatus } from "@/features/admin/rewards/data/rewards";
+import { RewardThumb } from "./reward-icon";
+import { RewardSidebar } from "./reward-sidebar";
+import { rewardTabs } from "./reward-tabs";
+
+const PAGE_SIZE = 6;
+
+const statusTone: Record<RewardStatus, PillTone> = {
+  Live: "success",
+  Platinum: "brand",
+  Draft: "neutral",
+  Hidden: "neutral",
+};
+
+const money = (n: number) => `€${n.toLocaleString("en")}`;
+
+const columns: Column<Reward>[] = [
+  {
+    header: "Reward",
+    cell: (r) => (
+      <div className="flex items-center gap-3">
+        <RewardThumb icon={r.icon} />
+        <div className="min-w-0">
+          <p className="text-[16px] font-medium leading-6">{r.name}</p>
+          <p className="text-[14px] text-ink-tertiary">{r.sub}</p>
+        </div>
+      </div>
+    ),
+  },
+  { header: "Mile price", className: "text-[18px] font-semibold", cell: (r) => r.miles.toLocaleString("en") },
+  { header: "Our cost", className: "text-ink-tertiary", cell: (r) => money(r.cost) },
+  { header: "Redeemed", className: "text-ink-tertiary", cell: (r) => r.redeemed },
+  { header: "Status", cell: (r) => <Pill tone={statusTone[r.status]}>{r.status}</Pill> },
+];
+
+export function RewardList() {
+  const router = useRouter();
+  const { search } = useGlobalSearch();
+  const [items, setItems] = useState<Reward[]>(seed);
+  const [page, setPage] = useState(1);
+  const [viewing, setViewing] = useState<Reward | null>(null);
+  const [deleting, setDeleting] = useState<Reward | null>(null);
+  const { toast, show } = useToast();
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? items.filter((r) => `${r.name} ${r.sub}`.toLowerCase().includes(q)) : items;
+  }, [items, search]);
+
+  const duplicate = (r: Reward) => {
+    setItems((list) => {
+      const i = list.findIndex((x) => x.id === r.id);
+      const copy: Reward = { ...r, id: `${r.id}-copy-${Date.now()}`, name: `${r.name} (copy)`, status: "Draft", redeemed: 0 };
+      return [...list.slice(0, i + 1), copy, ...list.slice(i + 1)];
+    });
+    show(`${r.name} duplicated as a draft.`);
+  };
+
+  const toggleHidden = (r: Reward) => {
+    const hidden = r.status === "Hidden";
+    setItems((list) => list.map((x) => (x.id === r.id ? { ...x, status: hidden ? "Live" : "Hidden" } : x)));
+    show(hidden ? `${r.name} is back in the catalogue.` : `${r.name} hidden from the catalogue.`);
+  };
+
+  const confirmDelete = (r: Reward) => {
+    setItems((list) => list.filter((x) => x.id !== r.id));
+    show(`${r.name} deleted.`);
+    setDeleting(null);
+  };
+
+  return (
+    <>
+      <SegmentedLinks items={rewardTabs} active="Catalogue" />
+
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_306px]">
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          rowKey={(r) => r.id}
+          empty="No rewards match your search."
+          noun="rewards"
+          paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
+          actions={(r) => (
+            <RowActions
+              viewLabel={`View ${r.name}`}
+              onView={() => setViewing(r)}
+              menuLabel={`More actions for ${r.name}`}
+              items={[
+                { label: "View reward", icon: Eye, onClick: () => setViewing(r) },
+                { label: "Edit reward", icon: Settings, onClick: () => router.push("/rewards/new") },
+                { label: "Duplicate", icon: Plus, onClick: () => duplicate(r) },
+                {
+                  label: r.status === "Hidden" ? "Show in catalogue" : "Hide from catalogue",
+                  icon: Clock,
+                  onClick: () => toggleHidden(r),
+                },
+                { label: "Delete reward", icon: CircleX, danger: true, onClick: () => setDeleting(r) },
+              ]}
+            />
+          )}
+        />
+        <RewardSidebar />
+      </div>
+
+      {viewing && (
+        <DetailsModal
+          title={viewing.name}
+          onClose={() => setViewing(null)}
+          rows={[
+            { label: "Category", value: viewing.category },
+            { label: "Fulfilment", value: viewing.fulfilment },
+            { label: "Mile price", value: `${viewing.miles.toLocaleString("en")} miles` },
+            { label: "Our cost", value: money(viewing.cost) },
+            { label: "Stock", value: viewing.stock },
+            { label: "Redeemed", value: viewing.redeemed },
+            { label: "Status", value: viewing.status },
+          ]}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          title="Delete reward"
+          danger
+          confirmLabel="Delete reward"
+          body={`${deleting.name} will be removed from the catalogue. Existing redemptions are not affected.`}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => confirmDelete(deleting)}
+        />
+      )}
+      {toast}
+    </>
+  );
+}
