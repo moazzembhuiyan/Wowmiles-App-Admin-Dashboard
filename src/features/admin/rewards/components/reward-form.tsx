@@ -19,24 +19,26 @@ import {
   rewardCategories,
   rewardFulfilments,
   rewardVisibility,
+  type RewardFormValues,
 } from "@/features/admin/rewards/types";
-import { createReward } from "@/features/admin/rewards/actions";
+import { createReward, updateReward } from "@/features/admin/rewards/actions";
 import { PriceNote } from "./price-note";
 
 type Errors = Partial<Record<"name" | "miles" | "cost" | "stock" | "form", string>>;
 
 const num = (s: string) => Number(s.replace(/[€,\s]/g, ""));
 
-export function RewardForm() {
+export function RewardForm({ initial }: { initial?: RewardFormValues }) {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("Travel");
-  const [fulfilment, setFulfilment] = useState("Instant voucher");
-  const [miles, setMiles] = useState("");
-  const [cost, setCost] = useState("");
-  const [cash, setCash] = useState("Allowed");
-  const [stock, setStock] = useState("");
-  const [visible, setVisible] = useState("All agents");
+  const editing = !!initial;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [category, setCategory] = useState(initial?.category ?? "Travel");
+  const [fulfilment, setFulfilment] = useState(initial?.fulfilment ?? "Instant voucher");
+  const [miles, setMiles] = useState(initial?.miles ?? "");
+  const [cost, setCost] = useState(initial?.cost ?? "");
+  const [cash, setCash] = useState(initial && !initial.allowMilesCash ? "Not allowed" : "Allowed");
+  const [stock, setStock] = useState(initial?.stock ?? "");
+  const [visible, setVisible] = useState(initial?.visibleTo ?? "All agents");
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState(false);
 
@@ -49,22 +51,24 @@ export function RewardForm() {
     if (!name.trim()) next.name = "Enter the reward name.";
     if (!(num(miles) > 0)) next.miles = "Enter a mile price above 0.";
     if (cost.trim() === "" || !(num(cost) >= 0)) next.cost = "Enter what the reward costs Beverly.";
-    if (!Number.isInteger(num(stock)) || num(stock) < 0 || stock.trim() === "") {
+    if (!(editing && stock.trim() === "") && (!Number.isInteger(num(stock)) || num(stock) < 0 || stock.trim() === "")) {
       next.stock = "Enter the available stock.";
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     start(async () => {
-      const res = await createReward({
+      const base = {
         name: name.trim(),
         category,
         fulfilment,
         miles: num(miles),
         costEur: num(cost),
         allowMilesCash: cash === "Allowed",
-        stock: num(stock),
         visibleTo: visible,
-      });
+      };
+      const res = initial
+        ? await updateReward(initial.id, { ...base, stock: stock.trim() === "" ? null : num(stock) })
+        : await createReward({ ...base, stock: num(stock) });
       if (res.ok) setCreated(true);
       else setErrors({ form: res.error });
     });
@@ -79,7 +83,7 @@ export function RewardForm() {
               Cancel
             </LinkButton>
             <Button type="submit" variant="primary" size="lg" pending={pending}>
-              Create reward
+              {editing ? "Save changes" : "Create reward"}
             </Button>
           </>
         }
@@ -128,7 +132,7 @@ export function RewardForm() {
                   />
                 </Field>
                 <SelectField size="lg" label="Miles plus cash" value={cash} options={milesPlusCash} onChange={(e) => setCash(e.target.value)} />
-                <Field label="Stock" error={errors.stock}>
+                <Field label="Stock" error={errors.stock} hint={editing ? "Leave empty for unlimited stock" : undefined}>
                   <Input size="lg"
                     value={stock}
                     invalid={!!errors.stock}
@@ -153,7 +157,7 @@ export function RewardForm() {
 
           <div className="flex flex-col gap-4">
             {errors.form && (
-              <Callout tone="error" title="Could not create the reward">
+              <Callout tone="error" title={editing ? "Could not save the reward" : "Could not create the reward"}>
                 {errors.form}
               </Callout>
             )}
@@ -168,8 +172,12 @@ export function RewardForm() {
 
       {created && (
         <SuccessModal
-          title="Reward created"
-          body={`${name.trim()} is in the catalogue at ${num(miles).toLocaleString("en")} miles. Agents with enough available miles can redeem it now.`}
+          title={editing ? "Reward updated" : "Reward created"}
+          body={
+            editing
+              ? `${name.trim()} is saved at ${num(miles).toLocaleString("en")} miles.`
+              : `${name.trim()} is in the catalogue at ${num(miles).toLocaleString("en")} miles. Agents with enough available miles can redeem it now.`
+          }
           secondary="View reward"
           onSecondary={() => router.push("/rewards")}
           onDone={() => router.push("/rewards")}

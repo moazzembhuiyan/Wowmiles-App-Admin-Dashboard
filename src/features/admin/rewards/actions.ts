@@ -2,6 +2,7 @@
 
 import { api, newIdempotencyKey } from "@/lib/api";
 import { runAction } from "@/features/admin/action-kit";
+import type { DisputeOutcome } from "@/features/admin/rewards/types";
 
 const MESSAGES: Record<string, string> = {
   REWARD_PRICE_MISSING: "Set a mile price before publishing.",
@@ -11,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   REDEMPTION_NOT_FULFILLABLE: "Only a confirmed redemption can be marked as delivered.",
   DISPUTE_OPEN: "Resolve the open dispute first.",
   REDEMPTION_NOT_FOUND: "This redemption no longer exists.",
+  DISPUTE_NOT_OPEN: "There is no open dispute on this redemption. It may already have been resolved.",
 };
 
 const CATEGORY_KEY: Record<string, string> = { Travel: "travel", Experience: "experiences", Merchandise: "merch" };
@@ -61,6 +63,40 @@ export async function createReward(input: {
   );
 }
 
+export async function updateReward(
+  id: string,
+  input: {
+    name: string;
+    category: string;
+    fulfilment: string;
+    miles: number;
+    costEur: number;
+    allowMilesCash: boolean;
+    stock: number | null;
+    visibleTo: string;
+  },
+) {
+  return runAction(
+    () =>
+      api(`/admin/rewards/${id}`, {
+        method: "PATCH",
+        body: {
+          title: input.name,
+          category: CATEGORY_KEY[input.category] ?? "travel",
+          fulfilment: FULFILMENT_KEY[input.fulfilment] ?? "instant_voucher",
+          milesPrice: input.miles,
+          cashValueMinor: input.miles * 10,
+          costMinor: Math.round(input.costEur * 100),
+          allowMilesCash: input.allowMilesCash,
+          stock: input.stock,
+          minTier: TIER[input.visibleTo] ?? null,
+        },
+      }),
+    ["/rewards"],
+    { ...MESSAGES, REWARD_FULFILMENT_LOCKED: "The fulfilment type cannot change once redemptions exist." },
+  );
+}
+
 export async function duplicateReward(id: string) {
   return runAction(() => api(`/admin/rewards/${id}/duplicate`, { method: "POST" }), ["/rewards"], MESSAGES);
 }
@@ -80,6 +116,19 @@ export async function archiveReward(id: string) {
 export async function fulfilRedemption(id: string) {
   return runAction(
     () => api(`/admin/redemptions/${id}/fulfil`, { method: "POST", body: {} }),
+    ["/rewards/redemptions", `/rewards/redemptions/${id}`],
+    MESSAGES,
+  );
+}
+
+export async function resolveDispute(id: string, outcome: DisputeOutcome, note: string, idempotencyKey: string) {
+  return runAction(
+    () =>
+      api(`/admin/redemptions/${id}/dispute/resolve`, {
+        method: "POST",
+        body: { outcome, note },
+        idempotencyKey: idempotencyKey || newIdempotencyKey(),
+      }),
     ["/rewards/redemptions", `/rewards/redemptions/${id}`],
     MESSAGES,
   );

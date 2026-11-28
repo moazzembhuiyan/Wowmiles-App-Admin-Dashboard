@@ -3,9 +3,19 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { PageInfo } from "@/lib/paging";
 import { Pagination } from "./pagination";
+import { UrlSearchSync } from "./url-search-sync";
 
 /** Footer for a server-paged list: moves between pages by changing `?page=` and keeps the other params. */
 export function ServerPager({ info, noun = "results" }: { info: PageInfo; noun?: string }) {
+  return (
+    <>
+      <UrlSearchSync />
+      <PagerBar info={info} noun={noun} />
+    </>
+  );
+}
+
+function PagerBar({ info, noun }: { info: PageInfo; noun: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();

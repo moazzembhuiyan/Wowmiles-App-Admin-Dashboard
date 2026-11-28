@@ -1,6 +1,6 @@
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
-import type { AttendanceData, Attendee, EventKpi, EventRow, EventStatus } from "./types";
+import type { AttendanceData, Attendee, EventFormValues, EventKpi, EventRow, EventStatus } from "./types";
 
 type ApiEvent = {
   _id: string;
@@ -22,6 +22,8 @@ type ApiEvent = {
   overLimit: boolean;
   award: { mode: "fixed" | "range"; fixedMiles: number | null; minMiles: number | null; maxMiles: number | null; stepMiles: number | null };
 };
+
+type ApiEventDetail = ApiEvent & { type?: string; sponsor?: string };
 
 type ApiRegistration = {
   _id: string;
@@ -94,6 +96,29 @@ export async function listEvents(paging: PageParams): Promise<{ rows: EventRow[]
 export async function getEvent(id: string): Promise<EventRow> {
   const { data } = await api<ApiEvent>(`/events/${id}`);
   return toEventRow(data);
+}
+
+const TYPE_LABEL: Record<string, string> = { trade_fair: "Trade fair", workshop: "Workshop", webinar: "Webinar" };
+
+/** Form values for editing an event, in the shape `NewEventForm` expects. */
+export async function getEventForEdit(id: string): Promise<EventFormValues | null> {
+  try {
+    const { data: e } = await api<ApiEventDetail>(`/events/${id}`);
+    return {
+      id: e._id,
+      name: e.title,
+      type: TYPE_LABEL[e.type ?? ""] ?? "Roadshow",
+      venue: e.venue ?? "",
+      starts: e.startsAt.slice(0, 10),
+      ends: e.endsAt.slice(0, 10),
+      sponsor: e.sponsor || "Wowmiles",
+      miles: String(e.milesOnAttendance),
+      budget: String(Math.round((e.budgetEurMinor ?? 0) / 100)),
+    };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
 }
 
 export async function getAttendance(id: string): Promise<AttendanceData> {

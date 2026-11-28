@@ -38,6 +38,28 @@ export type NewEventInput = {
 
 const TYPE: Record<string, string> = { "Trade fair": "trade_fair", Workshop: "workshop", Webinar: "webinar" };
 
+/** Saves the edited fields. `type` is only sent when the admin changed it, because several form types map to `other`. */
+export async function updateEvent(id: string, input: NewEventInput & { typeChanged: boolean }) {
+  return runAction(
+    () =>
+      api(`/events/${id}`, {
+        method: "PATCH",
+        body: {
+          title: input.name,
+          venue: input.venue,
+          sponsor: input.sponsor,
+          ...(input.typeChanged ? { type: TYPE[input.type] ?? "other" } : {}),
+          startsAt: new Date(`${input.starts}T09:00:00Z`).toISOString(),
+          endsAt: new Date(`${input.ends}T18:00:00Z`).toISOString(),
+          milesOnAttendance: input.miles,
+          budgetEurMinor: input.budgetEur * 100,
+        },
+      }),
+    ["/events", `/events/${id}`],
+    MESSAGES,
+  );
+}
+
 /** Creates the event as a draft and publishes it so agents can register. */
 export async function createEvent(input: NewEventInput) {
   return runAction(

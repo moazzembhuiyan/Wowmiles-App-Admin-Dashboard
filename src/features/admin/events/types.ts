@@ -33,3 +33,16 @@ export type AttendanceData = {
   attended: number;
   awardedMiles: number;
 };
+
+/** Prefilled values for the event form when editing; numbers are strings because they feed text inputs. */
+export type EventFormValues = {
+  id: string;
+  name: string;
+  type: string;
+  venue: string;
+  starts: string;
+  ends: string;
+  sponsor: string;
+  miles: string;
+  budget: string;
+};

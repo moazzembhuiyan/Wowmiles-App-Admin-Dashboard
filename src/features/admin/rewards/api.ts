@@ -1,6 +1,16 @@
 import { ApiError, api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
-import type { FulfilmentStatus, Redemption, Reward, RewardIcon, RewardStatus } from "./types";
+import type {
+  Dispute,
+  DisputeOutcome,
+  FulfilmentStatus,
+  Redemption,
+  RedemptionTab,
+  Reward,
+  RewardFormValues,
+  RewardIcon,
+  RewardStatus,
+} from "./types";
 
 const CATEGORY: Record<string, string> = { travel: "Travel", experiences: "Experience", merch: "Merchandise" };
 const FULFILMENT: Record<string, string> = {
@@ -22,6 +32,7 @@ type ApiReward = {
   stock: number | null;
   redeemedCount: number;
   minTier?: string | null;
+  allowMilesCash?: boolean;
 };
 
 function rewardStatus(r: ApiReward): RewardStatus {
@@ -53,6 +64,29 @@ export async function listRewards(): Promise<Reward[]> {
   return data.filter((r) => r.status !== "archived").map(toReward);
 }
 
+const TIER_LABEL: Record<string, string> = { silver: "Silver and above", gold: "Gold and above", platinum: "Platinum only" };
+
+/** Form values for editing a reward, in the shape `RewardForm` expects. Null when the reward does not exist. */
+export async function getRewardForEdit(id: string): Promise<RewardFormValues | null> {
+  try {
+    const { data: r } = await api<ApiReward>(`/admin/rewards/${id}`);
+    return {
+      id: r.id,
+      name: r.title,
+      category: CATEGORY[r.category] ?? "Travel",
+      fulfilment: FULFILMENT[r.fulfilment] ?? "Instant voucher",
+      miles: String(r.milesPrice),
+      cost: String(Math.round((r.costMinor ?? 0) / 100)),
+      allowMilesCash: r.allowMilesCash !== false,
+      stock: r.stock === null || r.stock === undefined ? "" : String(r.stock),
+      visibleTo: (r.minTier && TIER_LABEL[r.minTier]) || "All agents",
+    };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
 /* ---------------------------------- redemptions --------------------------------- */
 
 type ApiRedemption = {
@@ -66,7 +100,29 @@ type ApiRedemption = {
   createdAt?: string;
   agreed?: { settleMinor: number | null };
   voucher?: { code: string; validUntil: string | null } | null;
+  dispute?: {
+    status: "open" | "resolved";
+    reasonCode: string;
+    details?: string;
+    openedAt?: string;
+    outcome?: DisputeOutcome | null;
+    note?: string;
+  } | null;
 };
+
+const DISPUTE_REASON: Record<string, string> = { no_show: "Guest did not arrive", other: "Other" };
+
+function toDispute(d: ApiRedemption["dispute"]): Dispute | null {
+  if (!d) return null;
+  return {
+    status: d.status,
+    reason: DISPUTE_REASON[d.reasonCode] ?? d.reasonCode,
+    details: d.details ?? "",
+    opened: d.openedAt ? new Date(d.openedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "",
+    outcome: d.outcome ?? null,
+    note: d.note ?? "",
+  };
+}
 
 function fulfilmentStatus(r: ApiRedemption): FulfilmentStatus {
   switch (r.status) {
@@ -123,11 +179,12 @@ function toRedemption(r: ApiRedemption): Redemption {
     status: fulfilmentStatus(r),
     code: r.voucher?.code ?? "No voucher",
     expires: valid ? new Date(valid).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "n/a",
+    dispute: toDispute(r.dispute),
   };
 }
 
-export async function listRedemptions(paging: PageParams): Promise<{ redemptions: Redemption[]; page: PageInfo }> {
-  const { data, meta } = await api<ApiRedemption[]>("/admin/redemptions", { query: { ...paging } });
+export async function listRedemptions(paging: PageParams, tab: RedemptionTab = "all"): Promise<{ redemptions: Redemption[]; page: PageInfo }> {
+  const { data, meta } = await api<ApiRedemption[]>("/admin/redemptions", { query: { ...paging, tab } });
   return { redemptions: data.map(toRedemption), page: pageInfo(meta, paging, data.length) };
 }
 

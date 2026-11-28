@@ -86,7 +86,7 @@ export function EventsList({ rows, kpis: eventKpis }: { rows: EventRow[]; kpis: 
             menuLabel={`Actions for ${r.name}`}
             items={[
               { label: "View attendance", icon: Users, href: `/events/${r.id}` },
-              { label: "Edit event", icon: Pencil, href: "/events/new" },
+              { label: "Edit event", icon: Pencil, href: `/events/${r.id}/edit` },
               ...(r.status !== "Cancelled" && r.status !== "Closed"
                 ? [{ label: "Cancel event", icon: XCircle, danger: true, onClick: () => setCancelling(r) }]
                 : []),

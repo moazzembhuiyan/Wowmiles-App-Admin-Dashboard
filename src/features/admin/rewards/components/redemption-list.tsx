@@ -7,6 +7,7 @@ import {
   ConfirmModal,
   DataTable,
   Pill,
+  PillTabs,
   PrimaryCell,
   RowActions,
   SegmentedLinks,
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui";
 import { fulfilRedemption, refundRedemption } from "@/features/admin/rewards/actions";
 import { newKey } from "@/features/admin/new-key";
-import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/types";
+import type { FulfilmentStatus, Redemption, RedemptionTab } from "@/features/admin/rewards/types";
 import { fulfilmentTone, isOpenRedemption } from "./fulfilment";
 import { rewardTabs } from "./reward-tabs";
 
@@ -31,10 +32,18 @@ const columns: Column<Redemption>[] = [
     cell: (r) => `${r.miles.toLocaleString("en")}${r.cash > 0 ? ` + €${r.cash}` : " miles"}`,
   },
   { header: "Claimed", className: "text-ink-tertiary", cell: (r) => r.claimed },
-  { header: "Fulfilment", cell: (r) => <Pill tone={fulfilmentTone[r.status]}>{r.status}</Pill> },
+  {
+    header: "Fulfilment",
+    cell: (r) => (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Pill tone={fulfilmentTone[r.status]}>{r.status}</Pill>
+        {r.dispute?.status === "open" && <Pill tone="warning">Dispute open</Pill>}
+      </span>
+    ),
+  },
 ];
 
-export function RedemptionList({ redemptions: seed }: { redemptions: Redemption[] }) {
+export function RedemptionList({ redemptions: seed, tab }: { redemptions: Redemption[]; tab: RedemptionTab }) {
   const { search } = useGlobalSearch();
   const [items, setItems] = useState<Redemption[]>(seed);
   const [page, setPage] = useState(1);
@@ -75,11 +84,20 @@ export function RedemptionList({ redemptions: seed }: { redemptions: Redemption[
     <>
       <SegmentedLinks items={rewardTabs} active="Redemptions" />
 
+      <PillTabs
+        label="Redemption view"
+        value={tab}
+        tabs={[
+          { key: "all", label: "All redemptions", href: "/rewards/redemptions" },
+          { key: "disputed", label: "Open disputes", href: "/rewards/redemptions?tab=disputed" },
+        ]}
+      />
+
       <DataTable
         columns={columns}
         rows={filtered}
         rowKey={(r) => r.id}
-        empty="No redemptions match your search."
+        empty={tab === "disputed" ? "No open disputes." : "No redemptions match your search."}
         noun="redemptions"
         paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
         actions={(r) => (

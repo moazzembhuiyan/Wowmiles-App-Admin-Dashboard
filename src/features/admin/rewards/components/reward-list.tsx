@@ -111,7 +111,7 @@ export function RewardList({ rewards: seed }: { rewards: Reward[] }) {
               menuLabel={`More actions for ${r.name}`}
               items={[
                 { label: "View reward", icon: Eye, onClick: () => setViewing(r) },
-                { label: "Edit reward", icon: Settings, onClick: () => router.push("/rewards/new") },
+                { label: "Edit reward", icon: Settings, onClick: () => router.push(`/rewards/${r.id}/edit`) },
                 { label: "Duplicate", icon: Plus, onClick: () => duplicate(r) },
                 {
                   label: r.status === "Hidden" ? "Show in catalogue" : "Hide from catalogue",

@@ -5,7 +5,8 @@ import { newKey } from "@/features/admin/new-key";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, Pill, useToast } from "@/components/ui";
-import type { FulfilmentStatus, Redemption } from "@/features/admin/rewards/types";
+import type { Dispute, DisputeOutcome, FulfilmentStatus, Redemption } from "@/features/admin/rewards/types";
+import { DisputeResolveDialog, OUTCOME_LABEL } from "./dispute-resolve-dialog";
 import { fulfilmentTone } from "./fulfilment";
 import { FulfilmentSteps } from "./fulfilment-steps";
 
@@ -18,10 +19,22 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
   const router = useRouter();
   const [status, setStatus] = useState<FulfilmentStatus>(r.status);
   const [confirming, setConfirming] = useState(false);
+  const [dispute, setDispute] = useState<Dispute | null>(r.dispute);
+  const [resolving, setResolving] = useState(false);
   const keyRef = useRef(newKey());
   const { toast, show } = useToast();
 
   const closed = status === "Delivered" || status === "Refunded";
+  const disputeOpen = dispute?.status === "open";
+
+  const resolved = (outcome: DisputeOutcome, note: string) => {
+    setResolving(false);
+    setDispute((d) => (d ? { ...d, status: "resolved", outcome, note } : d));
+    if (outcome === "refund") setStatus("Refunded");
+    if (outcome === "settle") setStatus("Delivered");
+    show(`Dispute on ${r.publicId} resolved.`);
+    router.refresh();
+  };
   const miles = r.miles.toLocaleString("en");
 
   const refund = async () => {
@@ -44,7 +57,7 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
             <Button
               size="lg"
               variant="primary"
-              disabled={closed}
+              disabled={closed || disputeOpen}
               onClick={async () => {
                 const res = await fulfilRedemption(r.id);
                 if (!res.ok) return show(res.error);
@@ -77,6 +90,26 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
                 <DetailRow label="Status" value={<Pill tone={fulfilmentTone[status]}>{status}</Pill>} />
               </div>
             </Panel>
+
+            {dispute && (
+              <Panel
+                title="Dispute"
+                subtitle={disputeOpen ? "Resolve it before the redemption can be delivered" : "Resolved"}
+              >
+                <div className="-mt-1">
+                  <DetailRow label="Reason" sub={dispute.opened ? `Opened ${dispute.opened}` : undefined} value={dispute.reason} />
+                  {dispute.details && <DetailRow label="Details" value={dispute.details} />}
+                  {!disputeOpen && dispute.outcome && (
+                    <DetailRow label="Outcome" sub={dispute.note || undefined} value={OUTCOME_LABEL[dispute.outcome]} />
+                  )}
+                </div>
+                {disputeOpen && (
+                  <Button variant="primary" className="mt-4" onClick={() => setResolving(true)}>
+                    Resolve dispute
+                  </Button>
+                )}
+              </Panel>
+            )}
 
             <Panel title="Fulfilment" subtitle="Each step is written to the ledger">
               <FulfilmentSteps redemption={r} status={status} />
@@ -112,6 +145,7 @@ export function RedemptionDetail({ redemption: r }: { redemption: Redemption }) 
           onConfirm={refund}
         />
       )}
+      {resolving && <DisputeResolveDialog redemption={{ ...r, dispute }} onClose={() => setResolving(false)} onResolved={resolved} />}
       {toast}
     </>
   );
