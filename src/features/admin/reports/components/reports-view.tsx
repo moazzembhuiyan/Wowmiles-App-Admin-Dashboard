@@ -20,7 +20,7 @@ import { cn } from "@/lib/cn";
 import { reportSlug, reportSubtitles, reportTabs, type ReportsData, type ReportTab } from "@/features/admin/reports/types";
 
 const PAGE_SIZE = 6;
-type Row = Record<string, string>;
+type Row = { row: Record<string, string>; key: string };
 
 const reportTabItems = reportTabs.map((label) => ({ label }));
 
@@ -32,15 +32,19 @@ export function ReportsView({ kpis: reportKpis, tables: reportTables }: ReportsD
   const canExport = role === "administrator" || role === "finance";
   const table = reportTables[tab];
 
+  // Report rows can repeat exactly (two vendors with the same name and figures), so each row gets a
+  // key from its tab and position; keys built from the values collided and left stale rows on tab switch.
+  const keyed = useMemo(() => table.rows.map((r, i) => ({ row: r, key: `${tab}:${i}` })), [table, tab]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return table.rows;
-    return table.rows.filter((r) => Object.values(r).some((v) => v.toLowerCase().includes(q)));
-  }, [table, search]);
+    if (!q) return keyed;
+    return keyed.filter(({ row }) => Object.values(row).some((v) => v.toLowerCase().includes(q)));
+  }, [keyed, search]);
 
   const paged = paginate(filtered, page, PAGE_SIZE);
   const summary =
-    filtered.length !== table.rows.length
+    filtered.length !== keyed.length
       ? `${filtered.length} matching ${table.noun}`
       : `Showing ${paged.items.length} of ${table.total} ${table.noun}`;
 
@@ -48,9 +52,9 @@ export function ReportsView({ kpis: reportKpis, tables: reportTables }: ReportsD
     header: c.label,
     cell: (r) =>
       c.primary ? (
-        <PrimaryCell title={r[c.key]} sub={table.subKey ? r[table.subKey] : undefined} />
+        <PrimaryCell title={r.row[c.key]} sub={table.subKey ? r.row[table.subKey] : undefined} />
       ) : (
-        <span className={cn(c.strong ? "font-semibold text-ink" : "text-ink-tertiary")}>{r[c.key]}</span>
+        <span className={cn(c.strong ? "font-semibold text-ink" : "text-ink-tertiary")}>{r.row[c.key]}</span>
       ),
   }));
 
@@ -84,7 +88,7 @@ export function ReportsView({ kpis: reportKpis, tables: reportTables }: ReportsD
         <DataTable
           columns={columns}
           rows={paged.items}
-          rowKey={(r) => Object.values(r).join("|")}
+          rowKey={(r) => r.key}
           empty={`No matching ${table.noun}`}
           footer={<PaginationBar summary={summary} page={paged.page} pages={paged.pages} onChange={setPage} />}
         />
