@@ -13,6 +13,8 @@ export type Session = {
   refreshToken: string;
   /** Refresh token expiry, epoch seconds. This is also the cookie lifetime. */
   refreshExp: number;
+  /** Invited account still on its emailed temporary password: only /set-password is reachable. */
+  mustChangePassword?: boolean;
 };
 
 const enc = new TextEncoder();

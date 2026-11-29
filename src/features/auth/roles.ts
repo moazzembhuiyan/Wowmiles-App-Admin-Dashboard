@@ -11,6 +11,9 @@ export const roleHome: Record<Role, string> = {
   vendor: "/vendor",
 };
 
+/** Where an invited account must set its own password before anything else. */
+export const SET_PASSWORD_PATH = "/set-password";
+
 export function isRole(value: string | undefined): value is Role {
   return value === "admin" || value === "provider" || value === "vendor";
 }

@@ -4,7 +4,7 @@ import type { Role } from "./roles";
 import { jwtExp, type Session } from "./session-token";
 
 type LoginData = {
-  user: { name: string; email: string; role: string; adminRole?: string };
+  user: { name: string; email: string; role: string; adminRole?: string; needsPasswordChange?: boolean };
   accessToken: string;
   refreshToken: string;
   refreshTokenExpiresAt: string;
@@ -38,6 +38,7 @@ function toSession(data: LoginData): Session | null {
     accessExp: jwtExp(data.accessToken),
     refreshToken: data.refreshToken,
     refreshExp: toEpoch(data.refreshTokenExpiresAt),
+    mustChangePassword: data.user.needsPasswordChange === true,
   };
 }
 
@@ -74,7 +75,13 @@ async function withCurrentRole(session: Session): Promise<Session | null> {
     const res = await fetch(apiUrl("/auth/me"), { cache: "no-store", headers: { Authorization: `Bearer ${session.accessToken}` } });
     const json = await res.json().catch(() => null);
     if (!res.ok || !json?.success) return session;
-    const me = json.data as { name?: string; email?: string | null; role: string; adminRole?: string };
+    const me = json.data as {
+      name?: string;
+      email?: string | null;
+      role: string;
+      adminRole?: string;
+      needsPasswordChange?: boolean;
+    };
     const role = PORTAL_ROLE[me.role];
     if (!role) return null;
     return {
@@ -83,10 +90,29 @@ async function withCurrentRole(session: Session): Promise<Session | null> {
       adminRole: role === "admin" ? (isAdminRole(me.adminRole) ? me.adminRole : "administrator") : null,
       name: me.name ?? session.name,
       email: me.email ?? session.email,
+      mustChangePassword: me.needsPasswordChange === true,
     };
   } catch {
     return session;
   }
+}
+
+export type ChangePasswordResult = { ok: true } | { error: string };
+
+/** `POST /auth/change-password`. The backend then ends every session, so the caller signs in again. */
+export async function changePassword(
+  session: Session,
+  currentPassword: string,
+  password: string,
+): Promise<ChangePasswordResult> {
+  const { res, json } = await post(
+    "/auth/change-password",
+    { currentPassword, password, confirmPassword: password },
+    session.accessToken,
+  );
+  if (res.ok && json?.success) return { ok: true };
+  if (res.status === 403) return { error: "The temporary password is not correct." };
+  return { error: parseError(res.status, json).message };
 }
 
 export async function logoutFromBackend(session: Session) {

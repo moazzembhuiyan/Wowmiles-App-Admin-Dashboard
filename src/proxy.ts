@@ -1,7 +1,7 @@
 import { canViewPath, DEFAULT_ADMIN_ROLE } from "@/features/auth/permissions";
 import { NextResponse, type NextRequest } from "next/server";
 import { refreshTokens } from "@/features/auth/backend";
-import { SESSION_COOKIE, isPublicPath, roleForPath, roleHome } from "@/features/auth/roles";
+import { SESSION_COOKIE, SET_PASSWORD_PATH, isPublicPath, roleForPath, roleHome } from "@/features/auth/roles";
 import { cookieOptions, openSession, sealSession } from "@/features/auth/session-token";
 
 /** Refresh when the access token has less than this many seconds left. */
@@ -46,6 +46,14 @@ export async function proxy(request: NextRequest) {
   }
 
   const { role } = session;
+  // An invited account on its temporary password can reach nothing but the set-password screen.
+  if (session.mustChangePassword) {
+    if (pathname !== SET_PASSWORD_PATH) return redirect(SET_PASSWORD_PATH);
+    const res = NextResponse.next();
+    if (rotated) res.cookies.set(SESSION_COOKIE, rotated, cookieOptions(session.refreshExp));
+    return res;
+  }
+  if (pathname === SET_PASSWORD_PATH) return redirect(roleHome[role]);
   if (pathname === "/login") return redirect(roleHome[role]);
   if (!isPublicPath(pathname) && roleForPath(pathname) !== role) return redirect(roleHome[role]);
   if (role === "admin" && !canViewPath(session.adminRole ?? DEFAULT_ADMIN_ROLE, pathname)) return redirect("/");
