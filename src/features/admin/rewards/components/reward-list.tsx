@@ -3,6 +3,7 @@
 import { CircleX, Clock, Eye, Plus, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { PAGE_LIMIT } from "@/lib/paging";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
   ConfirmModal,
@@ -21,7 +22,7 @@ import { RewardThumb } from "./reward-icon";
 import { RewardSidebar } from "./reward-sidebar";
 import { rewardTabs } from "./reward-tabs";
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = PAGE_LIMIT;
 
 const statusTone: Record<RewardStatus, PillTone> = {
   Live: "success",

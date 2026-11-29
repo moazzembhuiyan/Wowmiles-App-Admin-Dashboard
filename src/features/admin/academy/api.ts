@@ -24,6 +24,7 @@ type ApiCourse = {
   partner?: { name?: string } | null;
   certifiedBy?: string | null;
   status: "draft" | "published" | "archived";
+  modules?: { _id: string }[];
 };
 
 const COURSE_STATUS: Record<ApiCourse["status"], CourseStatus> = { draft: "Draft", published: "Published", archived: "Archived" };
@@ -119,7 +120,7 @@ export async function listCertificates(paging: PageParams): Promise<{ certificat
   return { certificates, page: pageInfo(meta, paging, data.length) };
 }
 
-type ApiLesson = { id: string; title: string; type: string; duration?: number };
+type ApiLesson = { id: string; moduleId?: string; title: string; type: string; duration?: number };
 type ApiQuestion = { _id: string; title: string; options: { optionText: string; isCorrect: boolean }[]; explanation?: string };
 
 const KIND: Record<string, Lesson["kind"]> = {
@@ -156,6 +157,7 @@ export async function getCourseDetail(id: string): Promise<CourseDetail> {
     lessons,
     questions,
     quizId: quiz?.id ?? null,
+    moduleId: items[0]?.moduleId ?? course.modules?.[0]?._id ?? null,
     passMark: quiz?.passMark ?? 80,
     attempts: quiz?.attemptsAllowed ?? 2,
   };

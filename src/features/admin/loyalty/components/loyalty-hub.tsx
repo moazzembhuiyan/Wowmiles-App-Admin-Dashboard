@@ -1,6 +1,6 @@
 "use client";
 
-import { History, SlidersHorizontal } from "lucide-react";
+import { Ban, CircleCheck, History, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useUrlParams } from "@/lib/use-url-params";
 import { PageMeta } from "@/components/layout/page-meta";
@@ -18,9 +18,10 @@ import {
   type Column,
 } from "@/components/ui";
 import type { PageInfo } from "@/lib/paging";
-import { adjustBalance } from "@/features/admin/loyalty/actions";
+import { adjustBalance, resolveShortfalls } from "@/features/admin/loyalty/actions";
 import { fmt, fmtSigned, type Adjustment, type FlaggedItem, type LoyaltyAgent } from "@/features/admin/loyalty/types";
 import { AdjustmentDialog } from "./adjustment-dialog";
+import { ShortfallDialog, type ShortfallTarget } from "./shortfall-dialog";
 
 export type LoyaltyView = "balances" | "negative" | "adjustments" | "flagged";
 
@@ -50,6 +51,7 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
   const tier = tierFilters.find((t) => t.toLowerCase() === tierParam) ?? tierFilters[0];
   const [raised, setRaised] = useState(raisedFilters[0]);
   const [adjusting, setAdjusting] = useState<LoyaltyAgent | null>(null);
+  const [resolving, setResolving] = useState<ShortfallTarget | null>(null);
   const { search } = useGlobalSearch();
   const { toast, show } = useToast();
 
@@ -91,6 +93,13 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
     if (!res.ok) return show(res.error);
     setAdjusting(null);
     show(`${fmtSigned(delta)} miles applied to ${agent.name}.`);
+  };
+
+  const resolve = async (t: ShortfallTarget, note: string) => {
+    const res = await resolveShortfalls(t.shortfalls.map((x) => x.id), t.resolution, note);
+    if (!res.ok) return show(res.error);
+    setResolving(null);
+    show(`Shortfall for ${t.agent} ${t.resolution === "write_off" ? "written off" : "marked recovered"}.`);
   };
 
   const balanceColumns: Column<LoyaltyAgent>[] = [
@@ -145,6 +154,22 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
           rows={flaggedRows}
           rowKey={(f) => f.id}
           empty="Nothing flagged right now."
+          actions={(f) =>
+            f.shortfalls.length > 0 ? (
+              <RowActions
+                viewHref={`/loyalty/${f.agentId}`}
+                viewLabel={`View ledger for ${f.agent}`}
+                menuLabel={`More actions for ${f.agent}`}
+                items={[
+                  { label: "View ledger", icon: History, href: `/loyalty/${f.agentId}` },
+                  { label: "Mark recovered", icon: CircleCheck, onClick: () => setResolving({ agent: f.agent, shortfalls: f.shortfalls, resolution: "recovered" }) },
+                  { label: "Write off", icon: Ban, danger: true, onClick: () => setResolving({ agent: f.agent, shortfalls: f.shortfalls, resolution: "write_off" }) },
+                ]}
+              />
+            ) : (
+              <RowActions viewHref={`/loyalty/${f.agentId}`} viewLabel={`View ledger for ${f.agent}`} menuLabel={`More actions for ${f.agent}`} items={[{ label: "View ledger", icon: History, href: `/loyalty/${f.agentId}` }]} />
+            )
+          }
         />
       ) : view === "adjustments" ? (
         <DataTable
@@ -176,6 +201,7 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
       <ServerPager info={page} noun={view === "flagged" ? "flagged wallets" : view === "adjustments" ? "adjustments" : view === "negative" ? "negative balances" : "agents"} />
 
       <AdjustmentDialog agent={adjusting} onClose={() => setAdjusting(null)} onApply={apply} />
+      <ShortfallDialog target={resolving} onClose={() => setResolving(null)} onConfirm={resolve} />
       {toast}
     </PageBody>
   );

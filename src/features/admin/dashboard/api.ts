@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { redeemedOfEarned } from "../redeemed-share";
 import type { AttentionItem, DashboardData, Metric } from "./types";
 
 type Overview = {
@@ -71,7 +72,7 @@ export async function getDashboard(): Promise<DashboardData> {
     { label: "Miles outstanding", value: compact(m.outstanding), detail: `${eur(m.outstandingEurMinor)} liability` },
     { label: "Miles pending", value: compact(m.pending), detail: `${eur(m.pendingEurMinor)} awaiting release` },
     { label: "Miles issued", value: compact(m.issued), detail: `lifetime · ${eur(m.issuedEurMinor)}` },
-    { label: "Miles redeemed", value: compact(m.redeemed), detail: `${Math.min(m.redeemedPct, 100)}% of earned miles` },
+    { label: "Miles redeemed", value: compact(m.redeemed), detail: redeemedOfEarned(m.redeemedPct) },
     {
       label: "Wallets in debit",
       value: String(o.inDebit.wallets),

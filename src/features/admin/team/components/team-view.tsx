@@ -3,6 +3,7 @@
 import { Writable } from "@/features/auth/can";
 import { useMemo, useState } from "react";
 import { Clock, Eye, Plus, Settings, XCircle } from "lucide-react";
+import { PAGE_LIMIT } from "@/lib/paging";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { Button, DataTable, PageBody, Pill, PrimaryCell, RowActions, useToast, type Column, type MenuItem, type PillTone } from "@/components/ui";
@@ -107,7 +108,7 @@ export function TeamView({ members: team }: { members: TeamMember[] }) {
           rowKey={(m) => m.id}
           empty="No matching administrators"
           noun="administrators"
-          paging={{ page, onChange: setPage }}
+          paging={{ page, onChange: setPage, pageSize: PAGE_LIMIT }}
           actions={(m) => (
             <RowActions
               viewHref={AUDIT_HREF}

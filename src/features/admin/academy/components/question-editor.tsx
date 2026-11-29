@@ -21,13 +21,15 @@ type QuestionEditorProps = {
   /** `null` when adding a new question. */
   question: Question | null;
   onClose: () => void;
-  onSave: (question: Question) => void;
+  /** Resolves to an error message to show in the form, or nothing on success. */
+  onSave: (question: Question) => Promise<string | void>;
 };
 
 /** Mount only while open (with a key per target); remounting resets the draft. */
 export function QuestionEditor({ courseTitle, passMark, number, question, onClose, onSave }: QuestionEditorProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(question));
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
   const update = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -40,18 +42,21 @@ export function QuestionEditor({ courseTitle, passMark, number, question, onClos
       correct: draft.correct === i ? -1 : draft.correct > i ? draft.correct - 1 : draft.correct,
     });
 
-  const save = () => {
+  const save = async () => {
     const options = draft.options.map((o) => o.trim());
     if (!draft.text.trim()) return setError("Write the question first.");
     if (options.length < 2 || options.some((o) => !o)) return setError("Every answer option needs text, and a question needs at least two.");
     if (draft.correct < 0) return setError("Mark exactly one answer as correct.");
-    onSave({
-      id: question?.id ?? `q-${Date.now()}`,
+    setPending(true);
+    const failure = await onSave({
+      id: question?.id ?? "",
       text: draft.text.trim(),
       options,
       correct: draft.correct,
       explanation: draft.explanation.trim(),
     });
+    setPending(false);
+    if (failure) setError(failure);
   };
 
   return (
@@ -141,7 +146,7 @@ export function QuestionEditor({ courseTitle, passMark, number, question, onClos
         <Button size="lg" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="lg" variant="primary" onClick={save}>
+        <Button size="lg" variant="primary" pending={pending} onClick={save}>
           Save question
         </Button>
       </ModalActions>

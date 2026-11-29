@@ -1,6 +1,6 @@
 import { ApiError, api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
-import type { Adjustment, FlaggedItem, LedgerEntry, LoyaltyAgent, Tier } from "./types";
+import type { Adjustment, FlaggedItem, LedgerEntry, LoyaltyAgent, OpenShortfall, Tier } from "./types";
 
 const date = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
@@ -78,15 +78,17 @@ type ApiAgentDetail = {
 };
 type ApiLedgerEntry = { id: string; label: string; amount: number; sourceType: string; createdAt: string };
 
-export async function getAgentLedger(id: string): Promise<{ agent: LoyaltyAgent; entries: LedgerEntry[] } | null> {
+export async function getAgentLedger(id: string): Promise<{ agent: LoyaltyAgent; entries: LedgerEntry[]; shortfalls: OpenShortfall[] } | null> {
   try {
-    const [detail, ledger] = await Promise.all([
+    const [detail, ledger, shortfalls] = await Promise.all([
       api<ApiAgentDetail>(`/admin/agents/${encodeURIComponent(id)}`),
       api<ApiLedgerEntry[]>(`/admin/agents/${encodeURIComponent(id)}/ledger`, { query: { limit: 50 } }),
+      getOpenShortfalls(id),
     ]);
     const d = detail.data;
     const w = d.wallet ?? { available: 0, pending: 0, lifetimeEarned: 0, lifetimeRedeemed: 0 };
     return {
+      shortfalls,
       agent: shape({
         ...w,
         id: d.id,
@@ -156,6 +158,7 @@ const ago = (iso: string) => {
 
 export async function listFlagged(paging: PageParams): Promise<{ items: FlaggedItem[]; page: PageInfo }> {
   const { data, meta } = await api<ApiWallet[]>("/admin/wallets", { query: { ...paging, flagged: "true" } });
+  const open = data.some((w) => w.flags.includes("shortfall")) ? await listOpenShortfalls() : new Map<string, OpenShortfall[]>();
   const items = data.map((w) => ({
     id: w.agent.id,
     agentId: w.agent.id,
@@ -172,6 +175,25 @@ export async function listFlagged(paging: PageParams): Promise<{ items: FlaggedI
     booking: "See ledger",
     milesAtRisk: w.openShortfallMiles || Math.max(0, -w.available),
     raised: ago(w.updatedAt),
+    shortfalls: open.get(w.agent.id) ?? [],
   }));
   return { items, page: pageInfo(meta, paging, data.length) };
+}
+
+type ApiShortfall = { _id: string; amount: number; user: { _id: string } | string | null };
+
+/** Open shortfalls grouped by agent id. Pass an agent id to fetch just that agent. */
+async function listOpenShortfalls(agent?: string): Promise<Map<string, OpenShortfall[]>> {
+  const { data } = await api<ApiShortfall[]>("/admin/shortfalls", { query: { status: "open", agent, limit: 100 } });
+  const byAgent = new Map<string, OpenShortfall[]>();
+  for (const s of data) {
+    const id = typeof s.user === "string" ? s.user : s.user?._id;
+    if (!id) continue;
+    byAgent.set(id, [...(byAgent.get(id) ?? []), { id: s._id, amount: s.amount }]);
+  }
+  return byAgent;
+}
+
+export async function getOpenShortfalls(agent: string): Promise<OpenShortfall[]> {
+  return (await listOpenShortfalls(agent)).get(agent) ?? [];
 }

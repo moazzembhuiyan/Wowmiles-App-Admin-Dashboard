@@ -110,6 +110,11 @@ export function CampaignList({ campaigns: seed, counts, tab, type: typeParam }: 
         />
       </div>
 
+      {tab === "blocked" && (
+        <p className="text-[14px] leading-5 text-ink-tertiary">
+          Blocked means not running: drafts and campaigns waiting for review have not started, so there is nothing to end. Only paused campaigns can be ended from the row menu.
+        </p>
+      )}
       <DataTable
         columns={columns}
         rows={items.filter((c) => c.status.toLowerCase() === tab)}

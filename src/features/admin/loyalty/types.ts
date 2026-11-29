@@ -19,7 +19,8 @@ export type LoyaltyAgent = {
 
 export type LedgerEntry = { id: string; date: string; title: string; detail: string; amount: number };
 export type Adjustment = { id: string; date: string; agent: string; agentId: string; amount: number; reason: string; by: string };
-export type FlaggedItem = { id: string; agentId: string; agent: string; agency: string; why: string; booking: string; milesAtRisk: number; raised: string };
+export type FlaggedItem = { id: string; agentId: string; agent: string; agency: string; why: string; booking: string; milesAtRisk: number; raised: string; shortfalls: OpenShortfall[] };
+export type OpenShortfall = { id: string; amount: number };
 
 /** Reason labels in the adjustment dialog and the backend reason code each one maps to. */
 export const adjustReasons = {

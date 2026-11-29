@@ -1,23 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { setCategoryRate } from "@/features/admin/finance/actions";
+import type { CommissionCategory } from "@/features/admin/finance/data/finance";
+import { OverrideDialog } from "@/features/admin/finance/components/override-dialog";
 import { PageMeta } from "@/components/layout/page-meta";
-import { Button, Callout, Card, PageBody, SettingRow, WriteGate } from "@/components/ui";
+import { Button, Callout, Card, PageBody, SettingRow, WriteGate, useToast } from "@/components/ui";
 import { saveBookingRules } from "../actions";
 import type { Booking } from "../api";
 import { SectionTitle, SettingInput } from "./settings-parts";
 import { SettingsTabs } from "./settings-tabs";
-
-const categories = [
-  { name: "Airlines", plan: "Paid · from €8,000 annual fee", rate: "0.5%" },
-  { name: "Hotel chains", plan: "Paid · from €6,000 annual fee", rate: "0.5%" },
-  { name: "Independent hotels", plan: "Paid · €1,200 annual fee", rate: "1.5%" },
-  { name: "Cruises", plan: "Paid · €8,000 annual fee", rate: "0.5%" },
-  { name: "Tour operators", plan: "Paid · €3,000 annual fee", rate: "1.5%" },
-  { name: "Car rental", plan: "Paid · €3,000 annual fee", rate: "1.0%" },
-  { name: "Individual guides", plan: "Free plan · no annual fee", rate: "2%" },
-  { name: "Tourist bodies and DMOs", plan: "Free plan · training agreement", rate: "See contract" },
-];
 
 type Rules = { min: string; window: string; dup: string };
 
@@ -33,7 +25,10 @@ const toRules = (b: Booking): Rules => ({
   dup: String(b.duplicateWindowDays),
 });
 
-export function CategoriesSettings({ booking }: { booking: Booking }) {
+export function CategoriesSettings({ booking, categories: seed }: { booking: Booking; categories: CommissionCategory[] }) {
+  const [categories, setCategories] = useState(seed);
+  const [target, setTarget] = useState<CommissionCategory | null>(null);
+  const { toast, show } = useToast();
   const [rules, setRules] = useState<Rules>(toRules(booking));
   const [saved, setSaved] = useState<Rules>(toRules(booking));
   const [error, setError] = useState<string | undefined>();
@@ -68,10 +63,21 @@ export function CategoriesSettings({ booking }: { booking: Booking }) {
         <SettingsTabs />
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <Card>
-            <SectionTitle title="Supplier categories" hint="Decides the default plan and commission rate" />
+            <SectionTitle title="Supplier categories" hint="Default commission rate per category, read from the live rates" />
             {categories.map((c) => (
-              <SettingRow key={c.name} title={c.name} hint={c.plan}>
-                {c.rate}
+              <SettingRow
+                key={c.id}
+                title={c.category}
+                hint={`${c.vendors} ${c.vendors === 1 ? "vendor" : "vendors"} · ${c.ownRate ? "category rate" : "programme default"}`}
+              >
+                <span className="inline-flex items-center gap-3">
+                  {c.rate}
+                  <WriteGate>
+                    <Button onClick={() => setTarget(c)} aria-label={`Edit default rate for ${c.category}`}>
+                      Edit
+                    </Button>
+                  </WriteGate>
+                </span>
               </SettingRow>
             ))}
           </Card>
@@ -124,6 +130,20 @@ export function CategoriesSettings({ booking }: { booking: Booking }) {
           </div>
         </div>
       </PageBody>
+      {target && (
+        <OverrideDialog
+          row={target}
+          onClose={() => setTarget(null)}
+          onSave={async (rate, reason) => {
+            const res = await setCategoryRate(target.id, Math.round(parseFloat(rate) * 100), reason);
+            if (!res.ok) return res.error;
+            setCategories((all) => all.map((x) => (x.id === target.id ? { ...x, rate, ownRate: true } : x)));
+            show(`Default rate for ${target.category} set to ${rate}`);
+            setTarget(null);
+          }}
+        />
+      )}
+      {toast}
     </>
   );
 }

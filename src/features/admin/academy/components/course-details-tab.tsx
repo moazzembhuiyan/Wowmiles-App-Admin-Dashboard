@@ -17,7 +17,7 @@ export type CourseForm = {
   miles: string;
 };
 
-export type CourseErrors = Partial<Record<"title" | "cover" | "miles", string>>;
+export type CourseErrors = Partial<Record<"title" | "description" | "cover" | "miles", string>>;
 
 type CourseDetailsTabProps = {
   form: CourseForm;
@@ -60,8 +60,8 @@ export function CourseDetailsTab({ form, errors, partners, onChange }: CourseDet
         </>
       }
     >
-      <FormCard title="Course" subtitle="What agents see in the catalogue">
-        <Field label="Course title" error={errors.title}>
+      <FormCard title="Course" subtitle="What agents see in the catalogue. Fields marked * are required.">
+        <Field label="Course title *" error={errors.title}>
           <Input
             size="lg"
             invalid={!!errors.title}
@@ -80,11 +80,11 @@ export function CourseDetailsTab({ form, errors, partners, onChange }: CourseDet
             onChange={(e) => onChange("category", e.target.value)}
           />
         </div>
-        <Field label="Description">
-          <Textarea rows={2} value={form.description} onChange={(e) => onChange("description", e.target.value)} />
+        <Field label="Description *" error={errors.description}>
+          <Textarea rows={2} invalid={!!errors.description} value={form.description} onChange={(e) => onChange("description", e.target.value)} />
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Cover image" error={uploadError || errors.cover}>
+          <Field label="Cover image *" hint="Required. JPG or PNG." error={uploadError || errors.cover}>
             <span className={`${controlClass({ size: "lg" })} flex cursor-pointer items-center gap-3`}>
               <Upload size={18} className="shrink-0 text-ink-tertiary" />
               <span className={`truncate ${form.cover ? "" : "text-ink-tertiary"}`}>{uploading ? "Uploading..." : form.cover ? (form.cover.split("/").pop() ?? form.cover) : "Upload an image"}</span>
@@ -106,7 +106,7 @@ export function CourseDetailsTab({ form, errors, partners, onChange }: CourseDet
         </div>
       </FormCard>
       <FormCard title="Miles" subtitle="What finishing this course pays">
-        <Field label="Miles on completion" error={errors.miles} hint="Paid once per agent, only when the quiz is passed">
+        <Field label="Miles on completion *" error={errors.miles} hint="Paid once per agent, only when the quiz is passed">
           <Input size="lg" inputMode="numeric" value={form.miles} onChange={(e) => onChange("miles", e.target.value.replace(/\D/g, ""))} />
         </Field>
       </FormCard>

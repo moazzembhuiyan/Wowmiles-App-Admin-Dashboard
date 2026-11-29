@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil } from "lucide-react";
-import { Button, Callout, Field, FormCard, Input, SelectField } from "@/components/ui";
-import { NumberedPanel, NumberedRow, reorderItems, TabLayout } from "@/features/admin/academy/components/editor-parts";
+import { Pencil, Trash2 } from "lucide-react";
+import { Button, Callout, ConfirmModal, Field, FormCard, Input, SelectField } from "@/components/ui";
+import { addQuestion, deleteQuestion, saveQuizSettings, updateQuestion } from "@/features/admin/academy/actions";
+import { NumberedPanel, NumberedRow, TabLayout } from "@/features/admin/academy/components/editor-parts";
 import { QuestionEditor } from "@/features/admin/academy/components/question-editor";
 import type { Question } from "@/features/admin/academy/types";
 
 export type QuizSettings = { passMark: string; attempts: string };
 
-const ATTEMPT_OPTIONS = ["1", "2", "3", "Unlimited"];
+const ATTEMPT_OPTIONS = ["1", "2", "3"];
 const NUMBER_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const numberWord = (n: number) => NUMBER_WORDS[n] ?? String(n);
 
@@ -17,6 +18,10 @@ const numberWord = (n: number) => NUMBER_WORDS[n] ?? String(n);
 type EditTarget = { index: number | null } | null;
 
 type CourseQuizTabProps = {
+  courseId: string;
+  moduleId: string | null;
+  quizId: string | null;
+  onQuiz: (moduleId: string | null, quizId: string) => void;
   courseTitle: string;
   miles: string;
   questions: Question[];
@@ -27,6 +32,10 @@ type CourseQuizTabProps = {
 };
 
 export function CourseQuizTab({
+  courseId,
+  moduleId,
+  quizId,
+  onQuiz,
   courseTitle,
   miles,
   questions,
@@ -42,11 +51,46 @@ export function CourseQuizTab({
     ? `${mustCorrect === questions.length ? "All" : numberWord(mustCorrect)} of ${numberWord(questions.length).toLowerCase()} correct`
     : "Add questions to set a pass mark";
 
-  const saveQuestion = (q: Question) => {
+  const [settingsError, setSettingsError] = useState("");
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const settingsInput = () => ({ passMark: Number(settings.passMark), attempts: Number(settings.attempts) || 2 });
+  const attemptOptions = ATTEMPT_OPTIONS.includes(settings.attempts) ? ATTEMPT_OPTIONS : [...ATTEMPT_OPTIONS, settings.attempts];
+
+  const saveSettings = async () => {
+    if (!Number(settings.passMark)) return setSettingsError("Enter a pass mark between 1% and 100%.");
+    setSettingsError("");
+    setSavingSettings(true);
+    const res = await saveQuizSettings(courseId, moduleId, quizId, settingsInput());
+    setSavingSettings(false);
+    if (!res.ok) return setSettingsError(res.error);
+    onQuiz(res.data.moduleId, res.data.id);
+    onNotify("Quiz settings saved");
+  };
+
+  const saveQuestion = async (q: Question): Promise<string | void> => {
     const index = editing?.index;
-    onQuestionsChange((prev) => (index != null ? prev.map((p, i) => (i === index ? q : p)) : [...prev, q]));
+    if (index != null) {
+      const res = await updateQuestion(questions[index].id, q);
+      if (!res.ok) return res.error;
+      onQuestionsChange((prev) => prev.map((p, i) => (i === index ? { ...q, id: p.id } : p)));
+    } else {
+      if (!Number(settings.passMark)) return "Set a pass mark above before adding the first question.";
+      const res = await addQuestion(courseId, moduleId, quizId, settingsInput(), q);
+      if (!res.ok) return res.error;
+      onQuiz(res.data.moduleId, res.data.quizId);
+      onQuestionsChange((prev) => [...prev, { ...q, id: res.data.id }]);
+    }
     setEditing(null);
     onNotify("Question saved");
+  };
+
+  const removeQuestion = async (index: number) => {
+    setRemoving(null);
+    const res = await deleteQuestion(questions[index].id);
+    if (!res.ok) return onNotify(res.error);
+    onQuestionsChange((prev) => prev.filter((_, i) => i !== index));
+    onNotify("Question deleted");
   };
 
   return (
@@ -73,11 +117,19 @@ export function CourseQuizTab({
           <SelectField
             size="lg"
             label="Attempts allowed"
-            options={ATTEMPT_OPTIONS}
+            options={attemptOptions}
             value={settings.attempts}
             onChange={(e) => onSettingsChange({ ...settings, attempts: e.target.value })}
           />
         </div>
+        {settingsError && (
+          <p role="alert" className="text-[13px] leading-5 text-error-ink">
+            {settingsError}
+          </p>
+        )}
+        <Button variant="primary" className="w-fit" pending={savingSettings} onClick={saveSettings}>
+          Save quiz settings
+        </Button>
       </FormCard>
 
       <NumberedPanel title="Questions" subtitle="Shown in a random order to each agent" isEmpty={questions.length === 0} emptyText="No questions yet.">
@@ -86,13 +138,10 @@ export function CourseQuizTab({
             key={q.id}
             number={i + 1}
             menuLabel={`Actions for question ${i + 1}`}
-            menuItems={reorderItems({
-              index: i,
-              setList: onQuestionsChange,
-              deleteLabel: "Delete question",
-              onDelete: () => onQuestionsChange((p) => p.filter((x) => x.id !== q.id)),
-              extra: [{ label: "Edit question", icon: Pencil, onClick: () => setEditing({ index: i }) }],
-            })}
+            menuItems={[
+              { label: "Edit question", icon: Pencil, onClick: () => setEditing({ index: i }) },
+              { label: "Delete question", icon: Trash2, danger: true, onClick: () => setRemoving(i) },
+            ]}
           >
             <button type="button" onClick={() => setEditing({ index: i })} className="min-w-0 flex-1 text-left">
               <p className="text-[16px] font-medium leading-6 text-ink">{q.text}</p>
@@ -107,6 +156,16 @@ export function CourseQuizTab({
       <Button size="lg" className="w-fit" onClick={() => setEditing({ index: null })}>
         Add question
       </Button>
+
+      <ConfirmModal
+        open={removing !== null}
+        title="Delete this question?"
+        body="The question is removed from the quiz."
+        confirmLabel="Delete question"
+        danger
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => removing !== null && removeQuestion(removing)}
+      />
 
       {editing && (
         <QuestionEditor

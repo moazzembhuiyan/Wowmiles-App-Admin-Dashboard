@@ -5,12 +5,14 @@ import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { Button, Callout, Card, CardHeader, PageBody, StatCard, useToast } from "@/components/ui";
 import { BackLink } from "@/components/ui/back-link";
-import { adjustBalance } from "@/features/admin/loyalty/actions";
-import { fmt, fmtSigned, pointsToNextTier, type LedgerEntry, type LoyaltyAgent } from "@/features/admin/loyalty/types";
+import { adjustBalance, resolveShortfalls } from "@/features/admin/loyalty/actions";
+import { fmt, fmtSigned, pointsToNextTier, type LedgerEntry, type LoyaltyAgent, type OpenShortfall } from "@/features/admin/loyalty/types";
 import { AdjustmentDialog } from "./adjustment-dialog";
+import { ShortfallDialog, type ShortfallTarget } from "./shortfall-dialog";
 
-export function AgentLedger({ agent, entries }: { agent: LoyaltyAgent; entries: LedgerEntry[] }) {
+export function AgentLedger({ agent, entries, shortfalls = [] }: { agent: LoyaltyAgent; entries: LedgerEntry[]; shortfalls?: OpenShortfall[] }) {
   const [open, setOpen] = useState(false);
+  const [resolving, setResolving] = useState<ShortfallTarget | null>(null);
   const { toast, show } = useToast();
 
   const next = pointsToNextTier(agent.statusPoints);
@@ -67,6 +69,17 @@ export function AgentLedger({ agent, entries }: { agent: LoyaltyAgent; entries: 
               Make an adjustment
             </Button>
           </Writable>
+          {shortfalls.length > 0 && (
+            <Callout tone="warning" title="Open shortfall">
+              {agent.name} owes {fmt(shortfalls.reduce((n, x) => n + x.amount, 0))} miles after a reversal or adjustment. It stays flagged until an admin resolves it.
+              <Writable>
+                <span className="mt-3 flex flex-wrap gap-2">
+                  <Button size="md" onClick={() => setResolving({ agent: agent.name, shortfalls, resolution: "recovered" })}>Mark recovered</Button>
+                  <Button size="md" variant="danger" onClick={() => setResolving({ agent: agent.name, shortfalls, resolution: "write_off" })}>Write off</Button>
+                </span>
+              </Writable>
+            </Callout>
+          )}
           <Callout tone="info" title="Spending never costs a tier">
             This agent has spent {fmt(spent)} miles and is still {agent.tier}. Status points only move when miles are earned or reversed.
           </Callout>
@@ -84,6 +97,16 @@ export function AgentLedger({ agent, entries }: { agent: LoyaltyAgent; entries: 
           if (!res.ok) return show(res.error);
           setOpen(false);
           show(`${fmtSigned(delta)} miles applied to ${a.name}.`);
+        }}
+      />
+      <ShortfallDialog
+        target={resolving}
+        onClose={() => setResolving(null)}
+        onConfirm={async (t, note) => {
+          const res = await resolveShortfalls(t.shortfalls.map((x) => x.id), t.resolution, note);
+          if (!res.ok) return show(res.error);
+          setResolving(null);
+          show(`Shortfall ${t.resolution === "write_off" ? "written off" : "marked recovered"}.`);
         }}
       />
       {toast}

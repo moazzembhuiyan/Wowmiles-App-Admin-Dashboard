@@ -5,6 +5,7 @@ import { useGlobalSearch } from "@/components/layout/search-context";
 import { DataTable, Pill, RowActions, Segmented, useToast, type Column } from "@/components/ui";
 import { setCategoryRate } from "@/features/admin/finance/actions";
 import { financeTabs, type CommissionCategory } from "@/features/admin/finance/data/finance";
+import { PAGE_LIMIT } from "@/lib/paging";
 import { OverrideDialog } from "./override-dialog";
 
 function RateSource({ overrides }: { overrides: number }) {
@@ -45,7 +46,7 @@ export function CommissionsView({ commissions: seed }: { commissions: Commission
         rows={filtered}
         rowKey={(r) => r.id}
         empty="No matching categories"
-        paging={{ page, onChange: setPage }}
+        paging={{ page, onChange: setPage, pageSize: PAGE_LIMIT }}
         summary={(shown, total) => `Showing ${shown} of ${total} categories`}
         actions={(r) => (
           <RowActions

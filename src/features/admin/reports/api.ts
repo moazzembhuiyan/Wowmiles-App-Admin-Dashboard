@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { redeemedOfEarned } from "../redeemed-share";
 import type { ReportRow, ReportsData } from "./types";
 
 const n = (v: number) => Math.round(v).toLocaleString("en-GB");
@@ -82,7 +83,7 @@ export async function getReports(): Promise<ReportsData> {
       ],
       Loyalty: [
         { label: "Issued", value: compact(l.totals.issued), note: `Worth ${eur(l.totals.issuedEurMinor)}` },
-        { label: "Redeemed", value: compact(l.totals.redeemed), note: `${l.totals.redeemedPct}% of everything issued` },
+        { label: "Redeemed", value: compact(l.totals.redeemed), note: redeemedOfEarned(l.totals.redeemedPct) },
         { label: "Outstanding", value: compact(l.outstanding.miles), note: `${eur(l.outstanding.eurMinor)} liability` },
         { label: "Reversed", value: compact(l.totals.reversed), note: "Taken back from agents" },
       ],

@@ -6,5 +6,5 @@ export default async function AgentLedgerPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const result = await getAgentLedger(id);
   if (!result) notFound();
-  return <AgentLedger agent={result.agent} entries={result.entries} />;
+  return <AgentLedger agent={result.agent} entries={result.entries} shortfalls={result.shortfalls} />;
 }

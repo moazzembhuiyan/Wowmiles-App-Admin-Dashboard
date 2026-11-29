@@ -33,7 +33,7 @@ export function OverrideDialog({
   /** Resolves to an error message, or nothing on success. */
   onSave: (rate: string, reason: string) => Promise<string | void>;
 }) {
-  const [rate, setRate] = useState("0.75");
+  const [rate, setRate] = useState(String(parseFloat(row.rate) || ""));
   const [reason, setReason] = useState("");
   const [error, setError] = useState<{ field: "rate" | "reason"; message: string } | null>(null);
   const parsed = parseFloat(rate);

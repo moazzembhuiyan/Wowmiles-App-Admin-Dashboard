@@ -11,6 +11,7 @@ type ApiCategoryRates = {
     defaultEarnPer1000Eur: number | null;
     defaultRatePct: number | null;
     partnersUsing: number;
+    partners: number;
   }[];
 };
 
@@ -25,7 +26,8 @@ export async function listCommissions(): Promise<CommissionCategory[]> {
       id: c.id,
       category: c.name,
       rate: pct(c.defaultRatePct ?? data.defaultRatePct),
-      vendors: c.partnersUsing,
+      vendors: c.partners,
+      ownRate: c.defaultRatePct !== null,
       ytd: "n/a",
       overrides: 0,
     }));

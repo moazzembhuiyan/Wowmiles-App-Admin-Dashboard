@@ -37,6 +37,8 @@ export type CommissionCategory = {
   vendors: number;
   ytd: string;
   overrides: number;
+  /** True when the category has its own rate, false when it falls back to the programme default. */
+  ownRate: boolean;
 };
 
 

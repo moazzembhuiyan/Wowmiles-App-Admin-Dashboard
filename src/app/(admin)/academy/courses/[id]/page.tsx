@@ -10,5 +10,5 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
     return <CourseEditor course={course} isNew partners={partners} />;
   }
   const detail = await getCourseDetail(id);
-  return <CourseEditor key={id} course={detail.course} isNew={false} partners={partners} lessons={detail.lessons} questions={detail.questions} passMark={detail.passMark} attempts={detail.attempts} />;
+  return <CourseEditor key={id} course={detail.course} isNew={false} partners={partners} lessons={detail.lessons} questions={detail.questions} passMark={detail.passMark} attempts={detail.attempts} quizId={detail.quizId} moduleId={detail.moduleId} />;
 }

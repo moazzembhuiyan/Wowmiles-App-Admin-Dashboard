@@ -50,4 +50,4 @@ export type Certificate = {
 
 export type AcademyCounts = { courses: number; learners: number; certificates: number };
 
-export type CourseDetail = { course: Course; lessons: Lesson[]; questions: Question[]; quizId: string | null; passMark: number; attempts: number };
+export type CourseDetail = { course: Course; lessons: Lesson[]; questions: Question[]; quizId: string | null; moduleId: string | null; passMark: number; attempts: number };
