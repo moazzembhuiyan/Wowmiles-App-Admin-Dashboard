@@ -29,13 +29,26 @@ const short = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short",
 const long = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-function show(v: unknown): { value: string; note: string } | undefined {
+const RAW_ID = /^[0-9a-f]{24}$/i;
+const isRawId = (k: string, x: unknown) => k === "id" || k === "_id" || (typeof x === "string" && RAW_ID.test(x));
+
+/** Summary of a before/after snapshot; database ids are never shown. `pill` is the short form for the list. */
+function show(v: unknown): { value: string; note: string; pill: string } | undefined {
   if (v === null || v === undefined) return undefined;
-  if (typeof v !== "object") return { value: String(v), note: "" };
-  const entries = Object.entries(v as Record<string, unknown>).filter(([, x]) => x === null || typeof x !== "object");
-  if (!entries.length) return { value: "Updated", note: "" };
+  if (typeof v !== "object") {
+    const value = typeof v === "string" && RAW_ID.test(v) ? "Updated" : String(v);
+    return { value, note: "", pill: value };
+  }
+  const entries = Object.entries(v as Record<string, unknown>).filter(([k, x]) => (x === null || typeof x !== "object") && !isRawId(k, x));
+  if (!entries.length) return { value: "Updated", note: "", pill: "Updated" };
   const [[k, first]] = entries;
-  return { value: String(first), note: entries.length > 1 ? entries.slice(1, 4).map(([a, b]) => `${humanise(a)}: ${b}`).join(" · ") : humanise(k) };
+  // The list pill prefers a word ("active") over a figure; a bare number is shown with its field name ("Version 11").
+  const [pk, pv] = entries.find(([, x]) => typeof x === "string" && x !== "") ?? entries[0];
+  return {
+    value: String(first),
+    note: entries.length > 1 ? entries.slice(1, 4).map(([a, b]) => `${humanise(a)}: ${b}`).join(" · ") : humanise(k),
+    pill: typeof pv === "number" ? `${humanise(pk)} ${pv}` : String(pv),
+  };
 }
 
 export function toAuditEntry(e: ApiAudit): AuditEntry {
@@ -54,7 +67,7 @@ export function toAuditEntry(e: ApiAudit): AuditEntry {
     action: humanise(e.action),
     record: e.entityLabel ?? `${humanise(e.entityType)} …${e.entityId.slice(-6)}`,
     recordLong: `${humanise(e.entityType)} · ${e.entityLabel ? `${e.entityLabel} · ` : ""}${e.entityId}`,
-    change: after ? after.value : humanise(e.action),
+    change: after ? after.pill : humanise(e.action),
     tone,
     before,
     after,
