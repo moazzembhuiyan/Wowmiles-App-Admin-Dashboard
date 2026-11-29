@@ -87,7 +87,15 @@ export async function getAgentLedger(id: string): Promise<{ agent: LoyaltyAgent;
     const d = detail.data;
     const w = d.wallet ?? { available: 0, pending: 0, lifetimeEarned: 0, lifetimeRedeemed: 0 };
     return {
-      agent: shape({ id: d.id, name: d.name, agency: d.agency?.name, tier: d.tier, points: d.points, joinedAt: d.joinedAt, ...w }),
+      agent: shape({
+        ...w,
+        id: d.id,
+        name: d.name,
+        agency: d.agency?.name,
+        tier: d.tier,
+        points: d.points,
+        joinedAt: d.joinedAt,
+      }),
       entries: ledger.data.map((e) => ({
         id: e.id,
         date: date(e.createdAt),

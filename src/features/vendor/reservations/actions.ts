@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { api } from "@/lib/api";
-import { run } from "../action";
+import { run, runData } from "../action";
 import type { RejectInput } from "./types";
 
 const MESSAGES: Record<string, string> = {
@@ -31,4 +31,19 @@ export async function rejectReservation(claimId: string, input: RejectInput) {
     ...(input.evidence ? { evidence: [input.evidence] } : {}),
     ...(input.reasonCode === "value_mismatch" && input.correctAmount ? { correctAmount: input.correctAmount } : {}),
   });
+}
+
+type BulkResult = { results: { id: string; ok: boolean; error?: string }[] };
+
+/** Confirms several reservations at once. The backend decides each id on its own and reports per id. */
+export async function confirmReservations(claimIds: string[]) {
+  const result = await runData(
+    () => api<BulkResult>("/supplier/booking-claims/bulk-approve", { method: "POST", body: { ids: claimIds } }).then((r) => r.data.results),
+    MESSAGES,
+  );
+  if (result.ok) {
+    revalidatePath("/vendor/reservations");
+    revalidatePath("/vendor");
+  }
+  return result;
 }

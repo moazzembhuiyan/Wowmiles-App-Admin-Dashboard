@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
+  Button,
+  ConfirmModal,
   DataTable,
   FilterMenu,
   PageBody,
@@ -15,7 +17,7 @@ import {
   type Column,
   type MenuItem,
 } from "@/components/ui";
-import { confirmReservation, rejectReservation } from "../actions";
+import { confirmReservation, confirmReservations, rejectReservation } from "../actions";
 import type { ReservationTab } from "../api";
 import { eur, type RejectInput, type Reservation, type ReservationStatus } from "../types";
 import { DecisionDialogs, type DecisionState } from "./decision-dialogs";
@@ -52,6 +54,8 @@ export function ReservationList({ reservations, tab, counts, pager }: Reservatio
   const [statuses, setStatuses] = useState<Record<string, ReservationStatus>>({});
   const [service, setService] = useState(ALL_SERVICES);
   const [decision, setDecision] = useState<DecisionState | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const { toast, show } = useToast();
 
   const rows = useMemo(() => reservations.map((r) => ({ ...r, status: statuses[r.id] ?? r.status })), [reservations, statuses]);
@@ -64,6 +68,29 @@ export function ReservationList({ reservations, tab, counts, pager }: Reservatio
         (!q || `${r.id} ${r.agency} ${r.service} ${r.flight}`.toLowerCase().includes(q)),
     );
   }, [rows, service, search]);
+
+  const selectable = filtered.filter((r) => r.status === "Awaiting you");
+  const selectedRows = selectable.filter((r) => selected.includes(r.claimId));
+  const allSelected = selectable.length > 0 && selectedRows.length === selectable.length;
+  const toggle = (claimId: string) => setSelected((s) => (s.includes(claimId) ? s.filter((x) => x !== claimId) : [...s, claimId]));
+  const toggleAll = () => setSelected(allSelected ? [] : selectable.map((r) => r.claimId));
+
+  const confirmSelected = async () => {
+    const rowsToConfirm = selectedRows;
+    setBulkOpen(false);
+    const result = await confirmReservations(rowsToConfirm.map((r) => r.claimId));
+    if (!result.ok) return show(result.error);
+    const done = new Set(result.data.filter((x) => x.ok).map((x) => x.id));
+    const failed = result.data.filter((x) => !x.ok);
+    setStatuses((s) => ({ ...s, ...Object.fromEntries(rowsToConfirm.filter((r) => done.has(r.claimId)).map((r) => [r.id, "Confirmed" as const])) }));
+    setSelected((s) => s.filter((id) => !done.has(id)));
+    const plural = done.size === 1 ? "" : "s";
+    show(
+      failed.length
+        ? `Confirmed ${done.size} reservation${plural}. ${failed.length} could not be confirmed: ${failed[0].error?.replace(/^[A-Z_]+:s*/, "") ?? "try again."}`
+        : `Confirmed ${done.size} reservation${plural}. The miles have been released.`,
+    );
+  };
 
   const resolve = async (r: Reservation, status: ReservationStatus, message: string, call: () => ReturnType<typeof confirmReservation>) => {
     const result = await call();
@@ -84,6 +111,24 @@ export function ReservationList({ reservations, tab, counts, pager }: Reservatio
   ];
 
   const columns: Column<Reservation>[] = [
+    ...(tab === "awaiting"
+      ? [
+          {
+            header: "Select",
+            width: "56px",
+            cell: (r: Reservation) =>
+              r.status === "Awaiting you" ? (
+                <input
+                  type="checkbox"
+                  className="size-[18px] accent-brand"
+                  checked={selected.includes(r.claimId)}
+                  onChange={() => toggle(r.claimId)}
+                  aria-label={`Select ${r.id}`}
+                />
+              ) : null,
+          },
+        ]
+      : []),
     {
       header: "Reservation",
       cell: (r) => <PrimaryCell title={r.id} sub={`${r.flight} · registered ${r.registered}`} href={`/vendor/reservations/${r.id}`} />,
@@ -110,6 +155,17 @@ export function ReservationList({ reservations, tab, counts, pager }: Reservatio
           value={service}
           onChange={setService}
         />
+        {tab === "awaiting" && (
+          <div className="flex items-center gap-2.5">
+            <Button onClick={toggleAll} disabled={!selectable.length}>
+              {allSelected ? "Clear selection" : "Select all"}
+            </Button>
+            <Button variant="primary" disabled={!selectedRows.length} onClick={() => setBulkOpen(true)}>
+              <Check size={16} />
+              Confirm {selectedRows.length} selected
+            </Button>
+          </div>
+        )}
       </div>
 
       <DataTable
@@ -131,6 +187,14 @@ export function ReservationList({ reservations, tab, counts, pager }: Reservatio
         onReject={(r, input: RejectInput) =>
           resolve(r, "Rejected", `${r.id} rejected. The agent has been told why.`, () => rejectReservation(r.claimId, input))
         }
+      />
+      <ConfirmModal
+        open={bulkOpen}
+        title={`Confirm ${selectedRows.length} reservation${selectedRows.length === 1 ? "" : "s"}?`}
+        body="Each reservation is confirmed on its own and the agents' miles are released. This cannot be undone."
+        confirmLabel="Confirm selected"
+        onConfirm={confirmSelected}
+        onCancel={() => setBulkOpen(false)}
       />
       {toast}
     </PageBody>
