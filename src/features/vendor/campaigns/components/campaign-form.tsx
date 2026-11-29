@@ -17,7 +17,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
-import { ALL_SERVICES, MILE_COST, eur, multiplierOptions } from "../data/campaigns";
+import { ALL_SERVICES, MILE_COST, eur, multiplierOptions, type Campaign } from "../data/campaigns";
 import { launchCampaign, saveCampaign, type CampaignInput } from "../actions";
 
 type Values = {
@@ -54,23 +54,50 @@ function validate(v: Values): Errors {
   if (!(parseBudget(v.budget) >= 50)) errors.budget = "A campaign needs a budget of at least €50.";
   if (!v.starts) errors.starts = "Choose a start date.";
   if (!v.ends) errors.ends = "Choose an end date.";
-  else if (v.starts && v.ends < v.starts) errors.ends = "The campaign cannot end before it starts.";
+  else if (v.starts && v.ends < v.starts) errors.ends = "The end date must be on or after the start date.";
   return errors;
 }
 
-export function CampaignForm({ services }: { services: { id: string; name: string }[] }) {
+/** A draft may leave fields empty, but whatever is filled in must still be valid. */
+function validateDraft(v: Values): Errors {
+  const errors: Errors = {};
+  if (!v.name.trim()) errors.name = "Name the draft so you can find it later.";
+  if (v.budget.trim() && !(parseBudget(v.budget) >= 50)) errors.budget = "A campaign needs a budget of at least €50.";
+  if (v.starts && v.ends && v.ends < v.starts) errors.ends = "The end date must be on or after the start date.";
+  return errors;
+}
+
+const initialValues = (c?: Campaign): Values =>
+  c
+    ? {
+        name: c.name,
+        multiplier: `${c.multiplierValue}×`,
+        appliesTo: c.serviceIds.length === 0 ? ALL_SERVICES : "",
+        budget: c.budget ? String(c.budget) : "",
+        starts: c.startsOn,
+        ends: c.endsOn,
+      }
+    : empty;
+
+export function CampaignForm({ services, campaign }: { services: { id: string; name: string }[]; campaign?: Campaign }) {
+  const start = initialValues(campaign);
+  const keptServices = campaign && campaign.serviceIds.length > 1 ? `${campaign.serviceIds.length} services (current)` : null;
   const router = useRouter();
   const { toast, show } = useToast();
-  const [values, setValues] = useState<Values>(empty);
+  const [values, setValues] = useState<Values>(() => {
+    if (!campaign) return empty;
+    const one = campaign.serviceIds.length === 1 ? services.find((x) => x.id === campaign.serviceIds[0])?.name : undefined;
+    return { ...start, appliesTo: keptServices ?? one ?? ALL_SERVICES };
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [launched, setLaunched] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [createdId, setCreatedId] = useState<string | null>(campaign?.id ?? null);
   // One key for this launch intent; a retry after a failure reuses it.
   const [launchKey, setLaunchKey] = useState(() => crypto.randomUUID());
   const [pending, startTransition] = useTransition();
 
-  const dirty = !saved && !launched && JSON.stringify(values) !== JSON.stringify(empty);
+  const dirty = !saved && !launched && JSON.stringify(values) !== JSON.stringify(campaign ? { ...start, appliesTo: values.appliesTo } : empty);
   useUnsavedWarning(dirty);
 
   const set = (key: keyof Values) => (e: { target: { value: string } }) => {
@@ -83,14 +110,16 @@ export function CampaignForm({ services }: { services: { id: string; name: strin
   const input = (): CampaignInput => ({
     title: values.name,
     multiplier: parseFloat(values.multiplier),
-    services: services.filter((x) => x.name === values.appliesTo).map((x) => x.id),
+    services: keptServices && values.appliesTo === keptServices ? (campaign?.serviceIds ?? []) : services.filter((x) => x.name === values.appliesTo).map((x) => x.id),
     budgetEur: budget > 0 ? budget : null,
     startsOn: values.starts,
     endsOn: values.ends,
   });
 
   function saveDraft() {
-    if (!values.name.trim()) return setErrors({ name: "Name the draft so you can find it later." });
+    const next = validateDraft(values);
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
     startTransition(async () => {
       const result = await saveCampaign(createdId, input());
       if (!result.ok) return show(result.error);
@@ -118,7 +147,7 @@ export function CampaignForm({ services }: { services: { id: string; name: strin
 
   return (
     <form onSubmit={launch} noValidate>
-      <PageMeta title="New campaign" subtitle="Agents see the multiplier on your services while it runs" />
+      <PageMeta title={campaign ? "Edit campaign" : "New campaign"} subtitle="Agents see the multiplier on your services while it runs" />
       <FormFrame
         actions={
           <>
@@ -142,8 +171,8 @@ export function CampaignForm({ services }: { services: { id: string; name: strin
                   <Input size="lg" value={values.name} invalid={!!errors.name} onChange={set("name")} placeholder="e.g. Double miles on Emirates" />
                 </Field>
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <SelectField size="lg" label="Multiplier" value={values.multiplier} options={multiplierOptions.map((m) => ({ value: m, label: `${m} miles` }))} onChange={set("multiplier")} />
-                  <SelectField size="lg" label="Applies to" value={values.appliesTo} options={[ALL_SERVICES, ...services.map((x) => x.name)]} onChange={set("appliesTo")} />
+                  <SelectField size="lg" label="Multiplier" value={values.multiplier} options={(multiplierOptions.includes(values.multiplier) ? multiplierOptions : [values.multiplier, ...multiplierOptions]).map((m) => ({ value: m, label: `${m} miles` }))} onChange={set("multiplier")} />
+                  <SelectField size="lg" label="Applies to" value={values.appliesTo} options={[ALL_SERVICES, ...(keptServices ? [keptServices] : []), ...services.map((x) => x.name)]} onChange={set("appliesTo")} />
                 </div>
               </div>
             </Panel>

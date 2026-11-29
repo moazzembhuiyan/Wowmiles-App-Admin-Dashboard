@@ -118,3 +118,29 @@ export async function changePassword(
 export async function logoutFromBackend(session: Session) {
   await post("/auth/logout", { refreshToken: session.refreshToken }, session.accessToken).catch(() => null);
 }
+
+/** `POST /auth/forgot-password`. The backend answers the same for every address, so nothing here reveals an account. */
+export async function requestResetLink(email: string): Promise<void> {
+  await post("/auth/forgot-password", { email, method: "link" }).catch(() => null);
+}
+
+/** `POST /auth/reset-password/verify`: true while the emailed link is real, unused and unexpired. */
+export async function verifyResetLink(token: string): Promise<{ email: string | null } | null> {
+  try {
+    const { res, json } = await post("/auth/reset-password/verify", { token });
+    if (!res.ok || !json?.success) return null;
+    return { email: (json.data as { email: string | null }).email };
+  } catch {
+    return null;
+  }
+}
+
+export type ResetResult = { ok: true } | { error: string; expired?: boolean };
+
+/** `POST /auth/reset-password` with the link token. Single use; every session of the account ends. */
+export async function resetPasswordWithLink(token: string, password: string): Promise<ResetResult> {
+  const { res, json } = await post("/auth/reset-password", { token, password, confirmPassword: password });
+  if (res.ok && json?.success) return { ok: true };
+  if (res.status === 401) return { error: "This link is invalid or has expired.", expired: true };
+  return { error: parseError(res.status, json).message };
+}

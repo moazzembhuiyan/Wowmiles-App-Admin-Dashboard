@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useGlobalSearch } from "@/components/layout/search-context";
-import { DataTable, Pill, PrimaryCell, RowActions, Segmented, useToast, type Column } from "@/components/ui";
+import { ConfirmModal, DataTable, Pill, PrimaryCell, RowActions, Segmented, useToast, type Column } from "@/components/ui";
 import { cancelAnnouncement, deleteAnnouncement, sendAnnouncement } from "@/features/admin/notifications/actions";
 import { notificationTabs, type Announcement } from "@/features/admin/notifications/types";
 import { AnnouncementDetails } from "./announcement-details";
@@ -23,6 +23,7 @@ export function AnnouncementList({ rows, total: allTotal }: { rows: Announcement
   const { toast, show } = useToast();
   const [page, setPage] = useState(1);
   const [viewing, setViewing] = useState<Announcement | null>(null);
+  const [deleting, setDeleting] = useState<Announcement | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -52,13 +53,28 @@ export function AnnouncementList({ rows, total: allTotal }: { rows: Announcement
             onView={() => setViewing(a)}
             items={[
               { label: "View details", onClick: () => setViewing(a) },
+              ...(a.status === "draft" || a.status === "scheduled" ? [{ label: "Edit", onClick: () => router.push(`/notifications/${a.id}/edit`) }] : []),
               ...(a.status === "draft" ? [{ label: "Send now", onClick: () => act(() => sendAnnouncement(a.id), "Announcement sent") }] : []),
               ...(a.status === "scheduled" ? [{ label: "Cancel schedule", onClick: () => act(() => cancelAnnouncement(a.id), "Schedule cancelled") }] : []),
-              ...(a.status === "draft" ? [{ label: "Delete", danger: true, onClick: () => act(() => deleteAnnouncement(a.id), "Announcement deleted") }] : []),
+              ...(a.status === "draft" ? [{ label: "Delete", danger: true, onClick: () => setDeleting(a) }] : []),
             ]}
           />
         )}
       />
+      {deleting && (
+        <ConfirmModal
+          danger
+          title="Delete announcement?"
+          body={`"${deleting.title}" is deleted for good. Drafts cannot be recovered.`}
+          confirmLabel="Delete announcement"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            const target = deleting;
+            setDeleting(null);
+            act(() => deleteAnnouncement(target.id), "Announcement deleted");
+          }}
+        />
+      )}
       {viewing && <AnnouncementDetails announcement={viewing} onClose={() => setViewing(null)} />}
       {toast}
     </>

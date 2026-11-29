@@ -54,12 +54,13 @@ const vendorConfig: PortalConfig = {
       ],
     },
   ],
-  user: { initials: "FS", name: "Farah Saeed", role: "Emirates" },
+  user: { initials: "", name: "Supplier", role: "Supplier" },
   logoutHref: "/login",
   searchPlaceholder: "Search reservations, services…",
   notificationsSummary: "You have reservations waiting for your confirmation.",
 };
 
-export function VendorShell({ children }: { children: ReactNode }) {
-  return <AppShell config={vendorConfig}>{children}</AppShell>;
+export function VendorShell({ children, person }: { children: ReactNode; person?: { name: string; initials: string } }) {
+  const config: PortalConfig = person ? { ...vendorConfig, user: { ...vendorConfig.user, ...person } } : vendorConfig;
+  return <AppShell config={config}>{children}</AppShell>;
 }

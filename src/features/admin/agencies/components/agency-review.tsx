@@ -1,12 +1,13 @@
 "use client";
 
 import { Writable } from "@/features/auth/can";
-import { AlertCircle, Check, CheckCircle2, Eye, Upload, XCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Eye, PauseCircle, PlayCircle, Upload, XCircle } from "lucide-react";
 import { useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
-import { Button, Card, CardHeader, Eyebrow, PageBody, useToast } from "@/components/ui";
+import { Button, Card, CardHeader, Eyebrow, PageBody, Pill, useToast } from "@/components/ui";
 import { agencyBucket, agencyChecks, type Agency, type AgencyStatus } from "@/features/admin/agencies/agency-types";
-import { approveAgency, rejectAgency, requestAgencyDocument } from "@/features/admin/agencies/actions";
+import { approveAgency, rejectAgency, requestAgencyDocument, suspendAgency, unsuspendAgency } from "@/features/admin/agencies/actions";
+import { AgencySuspendDialog } from "./agency-suspend-dialog";
 import { AgencyDecisionDialog, type DecisionKind } from "./agency-decision-dialog";
 import { BackLink } from "@/components/ui/back-link";
 
@@ -18,6 +19,7 @@ const decisionOutcome: Record<DecisionKind, { status: AgencyStatus; message: (a:
 export function AgencyReview({ agency }: { agency: Agency }) {
   const [status, setStatus] = useState<AgencyStatus>(agency.status);
   const [dialog, setDialog] = useState<DecisionKind | null>(null);
+  const [suspending, setSuspending] = useState(false);
   const { toast, show } = useToast();
 
   const bucket = agencyBucket({ status, showInPendingView: status === agency.status && agency.showInPendingView });
@@ -34,6 +36,17 @@ export function AgencyReview({ agency }: { agency: Agency }) {
   };
 
   const approve = () => apply("Active", `${agency.name} approved. ${agency.agents} agent accounts activated.`, () => approveAgency(agency.id));
+
+  const suspend = (reason: string) => {
+    setSuspending(false);
+    if (!agency.userId) return show("This agency has no account to suspend.");
+    void apply("Suspended", `${agency.name} suspended. Its account is signed out.`, () => suspendAgency(agency.userId as string, reason));
+  };
+
+  const unsuspend = () => {
+    if (!agency.userId) return show("This agency has no account to unsuspend.");
+    void apply("Active", `${agency.name} unsuspended. Its account can sign in again.`, () => unsuspendAgency(agency.userId as string));
+  };
 
   const decide = (kind: DecisionKind, note: string) => {
     const outcome = decisionOutcome[kind];
@@ -57,7 +70,10 @@ export function AgencyReview({ agency }: { agency: Agency }) {
         <div className="flex flex-col gap-5">
           <ChecksCard agency={agency} />
           <Card className="p-5">
-            <Eyebrow>Decision</Eyebrow>
+            <div className="flex items-center justify-between gap-3">
+              <Eyebrow>Decision</Eyebrow>
+              <Pill tone={status === "Active" ? "success" : status === "Suspended" ? "warning" : status === "Rejected" ? "neutral" : "warning"}>{status}</Pill>
+            </div>
             {bucket === "pending" ? (
               <>
                 <p className="mt-3 text-[15px] leading-5 text-ink-tertiary">
@@ -82,18 +98,33 @@ export function AgencyReview({ agency }: { agency: Agency }) {
                 <p role="status" className="flex items-start gap-2 text-[15px] leading-5 text-ink-tertiary">
                   {status === "Active" ? (
                     <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-success" />
+                  ) : status === "Suspended" ? (
+                    <PauseCircle size={18} className="mt-0.5 shrink-0 text-warning" />
                   ) : (
                     <XCircle size={18} className="mt-0.5 shrink-0 text-ink-tertiary" />
                   )}
                   {status === "Active"
                     ? `${agency.name} is verified and active. ${agency.agents} agent accounts can sign in.`
-                    : `${agency.name} is ${status.toLowerCase()}. Agent accounts cannot sign in.`}
+                    : status === "Suspended"
+                      ? `${agency.name} is suspended. Its account cannot sign in until you unsuspend it.`
+                      : `${agency.name} is ${status.toLowerCase()}. Agent accounts cannot sign in.`}
                 </p>
                 <Writable>
-                {status === "Active" ? (
-                  <Button className="border-error text-error-ink hover:bg-error-subtle" onClick={() => setDialog("reject")}>
-                    <XCircle size={16} /> Reject agency
-                  </Button>
+                {status === "Active" || status === "Suspended" ? (
+                  <div className="flex flex-col gap-3">
+                    {status === "Active" ? (
+                      <Button onClick={() => setSuspending(true)}>
+                        <PauseCircle size={16} /> Suspend agency
+                      </Button>
+                    ) : (
+                      <Button variant="primary" onClick={unsuspend}>
+                        <PlayCircle size={16} /> Unsuspend agency
+                      </Button>
+                    )}
+                    <Button className="border-error text-error-ink hover:bg-error-subtle" onClick={() => setDialog("reject")}>
+                      <XCircle size={16} /> Revoke approval
+                    </Button>
+                  </div>
                 ) : (
                   <Button variant="primary" onClick={approve}>
                     <Check size={16} /> Approve agency
@@ -106,7 +137,8 @@ export function AgencyReview({ agency }: { agency: Agency }) {
         </div>
       </div>
 
-      <AgencyDecisionDialog kind={dialog} agencyName={agency.name} onClose={() => setDialog(null)} onSubmit={decide} />
+      <AgencyDecisionDialog kind={dialog} agencyName={agency.name} approved={status === "Active" || status === "Suspended"} onClose={() => setDialog(null)} onSubmit={decide} />
+      <AgencySuspendDialog open={suspending} agencyName={agency.name} onClose={() => setSuspending(false)} onSubmit={suspend} />
       {toast}
     </PageBody>
   );

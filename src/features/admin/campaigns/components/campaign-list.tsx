@@ -2,8 +2,9 @@
 
 import { CircleX, Eye, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { useGlobalSearch } from "@/components/layout/search-context";
+import { useState } from "react";
+import { useSyncedState } from "@/lib/use-synced-state";
+import { useUrlParams } from "@/lib/use-url-params";
 import {
   ConfirmModal,
   DataTable,
@@ -19,13 +20,13 @@ import {
 } from "@/components/ui";
 import { endCampaign } from "@/features/admin/campaigns/actions";
 import {
-  campaignStatuses,
+  CAMPAIGN_TABS,
   campaignTypes,
   type Campaign,
   type CampaignStatus,
+  type CampaignTab,
 } from "@/features/admin/campaigns/types";
 
-const PAGE_SIZE = 6;
 const ALL_TYPES = campaignTypes[0];
 
 const statusTone: Record<CampaignStatus, PillTone> = {
@@ -60,36 +61,27 @@ const columns: Column<Campaign>[] = [
   { header: "Status", cell: (c) => <Pill tone={statusTone[c.status]}>{c.status}</Pill> },
 ];
 
-export function CampaignList({ campaigns: seed }: { campaigns: Campaign[] }) {
+type Props = { campaigns: Campaign[]; counts: Record<CampaignTab, number>; tab: CampaignTab; type?: string };
+
+export function CampaignList({ campaigns: seed, counts, tab, type: typeParam }: Props) {
   const router = useRouter();
-  const { search } = useGlobalSearch();
-  const [items, setItems] = useState<Campaign[]>(seed);
-  const [tab, setTab] = useState<CampaignStatus>("Live");
-  const [type, setType] = useState(ALL_TYPES);
-  const [page, setPage] = useState(1);
+  const { hrefWith, set } = useUrlParams();
+  const [items, setItems] = useSyncedState<Campaign[]>(seed);
+  const type = campaignTypes.find((t) => t === typeParam) ?? ALL_TYPES;
   const [ending, setEnding] = useState<Campaign | null>(null);
   const { toast, show } = useToast();
 
-  const tabs = campaignStatuses.map((status) => ({
-    key: status,
-    label: status,
-    count: items.filter((c) => c.status === status).length,
+  const tabs = CAMPAIGN_TABS.map((key) => ({
+    key,
+    label: key[0].toUpperCase() + key.slice(1),
+    count: counts[key],
+    href: hrefWith({ tab: key }),
   }));
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter(
-      (c) =>
-        c.status === tab &&
-        (type === ALL_TYPES || c.type === type) &&
-        (!q || `${c.name} ${c.publisher} ${c.appliesTo} ${c.type}`.toLowerCase().includes(q)),
-    );
-  }, [items, tab, type, search]);
 
   const menuFor = (c: Campaign): MenuItem[] => [
     { label: "View details", icon: Eye, href: campaignHref(c) },
     { label: "Edit terms", icon: Settings, onClick: () => router.push("/campaigns/new") },
-    ...(c.status !== "Ended"
+    ...(c.canEnd
       ? [{ label: "End campaign", icon: CircleX, danger: true, onClick: () => setEnding(c) }]
       : []),
   ];
@@ -108,30 +100,21 @@ export function CampaignList({ campaigns: seed }: { campaigns: Campaign[] }) {
         <PillTabs
           tabs={tabs}
           value={tab}
-          onChange={(key) => {
-            setTab(key as CampaignStatus);
-            setPage(1);
-          }}
         />
         <FilterMenu
           label={type === ALL_TYPES ? "Filter" : type}
           heading="Campaign type"
           options={campaignTypes}
           value={type}
-          onChange={(next) => {
-            setType(next);
-            setPage(1);
-          }}
+          onChange={(next) => set({ type: next === ALL_TYPES ? undefined : next })}
         />
       </div>
 
       <DataTable
         columns={columns}
-        rows={filtered}
+        rows={items.filter((c) => c.status.toLowerCase() === tab)}
         rowKey={(c) => c.id}
-        empty={`No ${tab.toLowerCase()} campaigns match.`}
-        noun="campaigns"
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
+        empty={`No ${tab} campaigns match.`}
         actions={(c) => (
           <RowActions
             viewLabel={`View ${c.name}`}

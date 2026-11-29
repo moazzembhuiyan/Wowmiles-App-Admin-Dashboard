@@ -50,8 +50,8 @@ export async function topUpCampaign(id: string, amountEurMinor: number, idempote
 export async function endCampaign(id: string, reason: string) {
   return runAction(
     () => api(`/admin/campaigns/${id}/end`, { method: "POST", body: { reason } }),
-    ["/campaigns", `/campaigns/${id}`],
-    MESSAGES,
+    ["/campaigns", `/campaigns/${id}`, `/campaigns/supplier/${id}`],
+    { ...MESSAGES, INVALID_CAMPAIGN_STATE: "Only scheduled, live or paused campaigns can be ended. Drafts and campaigns waiting for review cannot." },
   );
 }
 

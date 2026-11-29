@@ -44,6 +44,9 @@ export function RewardForm({ initial }: { initial?: RewardFormValues }) {
 
   const value = Number.isFinite(num(miles)) && num(miles) > 0 ? num(miles) * 0.1 : null;
 
+  const costValue = cost.trim() === "" ? NaN : num(cost);
+  const belowCost = value !== null && Number.isFinite(costValue) && costValue > value;
+
   const [pending, start] = useTransition();
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -112,7 +115,7 @@ export function RewardForm({ initial }: { initial?: RewardFormValues }) {
                 <Field
                   label="Mile price"
                   error={errors.miles}
-                  hint={value ? `Releases €${value.toLocaleString("en")} of value to the agent` : "Releases value to the agent"}
+                  hint={belowCost ? `Below cost: worth €${value?.toLocaleString("en")} against a €${costValue.toLocaleString("en")} cost` : value ? `Releases €${value.toLocaleString("en")} of value to the agent` : "Releases value to the agent"}
                 >
                   <Input size="lg"
                     value={miles}
@@ -156,6 +159,11 @@ export function RewardForm({ initial }: { initial?: RewardFormValues }) {
           </div>
 
           <div className="flex flex-col gap-4">
+            {belowCost && (
+              <Callout tone="warning" title="Priced below cost">
+                {num(miles).toLocaleString("en")} miles is worth €{value?.toLocaleString("en")} (10 miles = €1), less than the €{costValue.toLocaleString("en")} this reward costs Beverly. You can still save it.
+              </Callout>
+            )}
             {errors.form && (
               <Callout tone="error" title={editing ? "Could not save the reward" : "Could not create the reward"}>
                 {errors.form}

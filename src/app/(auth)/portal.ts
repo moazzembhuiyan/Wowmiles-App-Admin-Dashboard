@@ -9,5 +9,3 @@ export const adminPortal: AuthPortal = {
   accountNoun: "admin",
 };
 
-/** Demo recipient used when a reset page is opened without an email in the URL. */
-export const demoEmail = `amira@${adminPortal.emailDomain}`;

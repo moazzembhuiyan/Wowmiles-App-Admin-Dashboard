@@ -32,6 +32,7 @@ export type NewEventInput = {
   starts: string;
   ends: string;
   sponsor: string;
+  sponsorSupplier?: string;
   miles: number;
   budgetEur: number;
 };
@@ -48,6 +49,7 @@ export async function updateEvent(id: string, input: NewEventInput & { typeChang
           title: input.name,
           venue: input.venue,
           sponsor: input.sponsor,
+          ...(input.sponsorSupplier ? { sponsorSupplier: input.sponsorSupplier } : {}),
           ...(input.typeChanged ? { type: TYPE[input.type] ?? "other" } : {}),
           startsAt: new Date(`${input.starts}T09:00:00Z`).toISOString(),
           endsAt: new Date(`${input.ends}T18:00:00Z`).toISOString(),
@@ -70,6 +72,7 @@ export async function createEvent(input: NewEventInput) {
           title: input.name,
           venue: input.venue,
           sponsor: input.sponsor,
+          ...(input.sponsorSupplier ? { sponsorSupplier: input.sponsorSupplier } : {}),
           type: TYPE[input.type] ?? "other",
           startsAt: new Date(`${input.starts}T09:00:00Z`).toISOString(),
           endsAt: new Date(`${input.ends}T18:00:00Z`).toISOString(),

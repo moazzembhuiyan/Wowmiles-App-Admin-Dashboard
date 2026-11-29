@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Server pages read the session cookie and the API per request, so dev-time instant-navigation validation only adds noise.
+    instantInsights: { validationLevel: "manual-warning" },
+  },
   async headers() {
     return [
       {

@@ -29,9 +29,10 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 const ATTENTION: Record<string, { title: string; unit: string; href: string }> = {
   overdue_reservations: { title: "Suppliers not responding", unit: "overdue bookings", href: "/bookings" },
-  shortfalls_open: { title: "Open shortfalls", unit: "shortfalls", href: "/loyalty/negative" },
+  shortfalls_open: { title: "Open shortfalls", unit: "shortfalls", href: "/loyalty/flagged" },
   review_queue_open: { title: "Review queue", unit: "items to review", href: "/bookings" },
   appeals_due: { title: "Appeals past decision window", unit: "appeals", href: "/bookings/appeals" },
+  supplier_applications: { title: "Supplier applications", unit: "applications waiting", href: "/vendors" },
   kyc_pending: { title: "Agency verification", unit: "agencies waiting", href: "/agencies" },
   appeals_open: { title: "Open appeals", unit: "appeals", href: "/bookings/appeals" },
   redemptions_overdue: { title: "Provider not confirming", unit: "redemptions overdue", href: "/rewards/redemptions" },
@@ -41,6 +42,9 @@ const ATTENTION: Record<string, { title: string; unit: string; href: string }> =
   reports_open: { title: "Community reports", unit: "open reports", href: "/reports" },
   support_open: { title: "Support tickets", unit: "open tickets", href: "/support" },
 };
+
+// No queue or moderation screens exist yet.
+const HIDDEN_ATTENTION = new Set(["review_queue_open", "reports_open"]);
 
 function age(iso: string | null): string {
   if (!iso) return "now";
@@ -67,7 +71,7 @@ export async function getDashboard(): Promise<DashboardData> {
     { label: "Miles outstanding", value: compact(m.outstanding), detail: `${eur(m.outstandingEurMinor)} liability` },
     { label: "Miles pending", value: compact(m.pending), detail: `${eur(m.pendingEurMinor)} awaiting release` },
     { label: "Miles issued", value: compact(m.issued), detail: `lifetime · ${eur(m.issuedEurMinor)}` },
-    { label: "Miles redeemed", value: compact(m.redeemed), detail: `${m.redeemedPct}% of everything issued` },
+    { label: "Miles redeemed", value: compact(m.redeemed), detail: `${Math.min(m.redeemedPct, 100)}% of earned miles` },
     {
       label: "Wallets in debit",
       value: String(o.inDebit.wallets),
@@ -76,7 +80,7 @@ export async function getDashboard(): Promise<DashboardData> {
     },
     { label: "Active campaigns", value: String(o.campaigns.active), detail: `${o.campaigns.pendingApproval} awaiting approval` },
   ];
-  const attention: AttentionItem[] = o.attention.map((a) => {
+  const attention: AttentionItem[] = o.attention.filter((a) => !HIDDEN_ATTENTION.has(a.key)).map((a) => {
     const meta = ATTENTION[a.key] ?? { title: a.key.replaceAll("_", " "), unit: "items", href: "/" };
     return {
       title: meta.title,

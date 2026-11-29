@@ -1,6 +1,6 @@
 import { ApiError, api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
-import type { Campaign, CampaignStatus, SupplierCampaign } from "./types";
+import type { Campaign, CampaignStatus, CampaignTab, SupplierCampaign } from "./types";
 
 type ApiCampaign = {
   id: string;
@@ -31,8 +31,8 @@ type ApiCampaign = {
 };
 
 const day = (iso: string, withYear = false) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}) });
-const short = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+const short = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const eurMajor = (minor: number) => Math.round(minor / 100);
 const eur = (minor: number) => `€${eurMajor(minor).toLocaleString("en")}`;
 
@@ -71,6 +71,7 @@ function toCampaign(c: ApiCampaign): Campaign {
     budget: c.budgetEurMinor === null ? null : eurMajor(c.budgetEurMinor),
     used: eurMajor(c.spentEurMinor),
     status: s,
+    canEnd: c.status === "approved" || c.status === "active" || c.status === "paused",
     bookings: c.stats?.reservations.approved ?? 0,
     agents: c.stats?.topAgencies.length ?? 0,
     extraMiles: c.bonusMilesIssued,
@@ -82,9 +83,28 @@ function toCampaign(c: ApiCampaign): Campaign {
   };
 }
 
-export async function listCampaigns(paging: PageParams): Promise<{ campaigns: Campaign[]; page: PageInfo }> {
-  const { data, meta } = await api<ApiCampaign[]>("/admin/campaigns", { query: { ...paging } });
-  return { campaigns: data.map(toCampaign), page: pageInfo(meta, paging, data.length) };
+export type CampaignTabCounts = Record<CampaignTab, number>;
+const MULTIPLIERS: Record<string, number> = { "Double miles": 2, "1.5× miles": 1.5, "3× miles": 3 };
+
+export async function listCampaigns(
+  paging: PageParams,
+  tab: CampaignTab,
+  type?: string,
+): Promise<{ campaigns: Campaign[]; counts: CampaignTabCounts; page: PageInfo }> {
+  const { data, meta } = await api<ApiCampaign[]>("/admin/campaigns", {
+    query: { ...paging, tab, multiplier: type ? MULTIPLIERS[type] : undefined },
+  });
+  const c = (meta?.counts ?? {}) as Record<string, number>;
+  return {
+    campaigns: data.map(toCampaign),
+    counts: {
+      live: c.active ?? 0,
+      scheduled: c.approved ?? 0,
+      blocked: (c.draft ?? 0) + (c.submitted ?? 0) + (c.paused ?? 0),
+      ended: (c.ended ?? 0) + (c.rejected ?? 0),
+    },
+    page: pageInfo(meta, paging, data.length),
+  };
 }
 
 async function fetchCampaign(id: string): Promise<ApiCampaign | null> {

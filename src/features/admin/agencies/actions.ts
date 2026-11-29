@@ -21,3 +21,6 @@ export const suspendConsultant = async (id: string, reason: string) =>
 
 export const reinstateConsultant = async (id: string) =>
   runAction(() => api(`/users/${id}`, { method: "PATCH", body: { status: "active" } }), PATHS, MESSAGES);
+
+export const suspendAgency = async (userId: string, reason: string) => suspendConsultant(userId, reason);
+export const unsuspendAgency = async (userId: string) => reinstateConsultant(userId);

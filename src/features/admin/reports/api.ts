@@ -75,7 +75,7 @@ export async function getReports(): Promise<ReportsData> {
         { label: "New consultants", value: n(a.totals.newAgents), note: "joined in the period" },
       ],
       Vendors: [
-        { label: "Active vendors", value: n(v.totals.activeSuppliers), note: `of ${n(v.totals.suppliers)} vendors` },
+        { label: "Vendors with bookings", value: n(v.totals.activeSuppliers), note: `of ${n(v.totals.suppliers)} active vendors` },
         { label: "Approved bookings", value: n(v.totals.approvedClaims), note: `${n(v.totals.overdueNow)} overdue now` },
         { label: "Tracked value", value: eur(v.totals.bookingAmountEurMinor), note: "Approved bookings" },
         { label: "Miles issued", value: compact(v.totals.milesIssued), note: `${v.totals.avgResponseDays.toFixed(1)} days average response` },

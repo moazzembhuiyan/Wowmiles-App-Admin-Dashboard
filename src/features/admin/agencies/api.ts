@@ -1,7 +1,7 @@
 import { ApiError, api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
-import type { Agency, AgencyStatus } from "./agency-types";
-import type { Consultant, ConsultantStatus, Tier } from "./consultant-types";
+import { ROUTE_FILTERS, type Agency, type AgencyStatus } from "./agency-types";
+import type { Consultant, ConsultantBucket, ConsultantStatus, Tier } from "./consultant-types";
 
 const METHOD: Record<string, { type: string; label: string }> = {
   iata: { type: "IATA number", label: "IATA" },
@@ -31,7 +31,7 @@ function since(iso: string): string {
 type ApiKyc = {
   id?: string;
   _id?: string;
-  user: { name: string; email: string | null; country?: string | null } | null;
+  user: { _id?: string; id?: string; name: string; email: string | null; country?: string | null; status?: string | null } | null;
   agencyName: string;
   verification: {
     method: string;
@@ -63,7 +63,8 @@ export function toAgency(k: ApiKyc): Agency {
     submitted: since(submitted),
     submittedOn: dateLong.format(new Date(submitted)),
     agents: k.agentCount ?? 0,
-    status: KYC_STATUS[k.verification.status] ?? "Needs review",
+    userId: k.user?._id ?? k.user?.id,
+    status: k.verification.status === "approved" && k.user?.status === "blocked" ? "Suspended" : (KYC_STATUS[k.verification.status] ?? "Needs review"),
     document: { title: `${m.type} uploaded`, file, size: "Link valid for 10 minutes", url: url || undefined },
     failedCheck: k.verification.status === "needs_document" ? "Name matches certificate" : undefined,
   };
@@ -71,9 +72,17 @@ export function toAgency(k: ApiKyc): Agency {
 
 export type AgencyTabCounts = { pending: number; active: number; rejected: number };
 
-export async function listAgencies(paging: PageParams): Promise<{ agencies: Agency[]; counts: AgencyTabCounts; total: number; page: PageInfo }> {
-  // Backend gap: `GET /kyc` has no role filter, so supplier and provider applications are listed too.
-  const { data, meta } = await api<ApiKyc[]>("/kyc", { query: { ...paging, role: "agent" } });
+/** Tab to the `GET /kyc` `tab` value (`awaiting` = pending + needs_document). */
+const KYC_TAB: Record<keyof AgencyTabCounts, string> = { pending: "awaiting", active: "approved", rejected: "rejected" };
+
+export async function listAgencies(
+  paging: PageParams,
+  tab: keyof AgencyTabCounts,
+  route?: string,
+): Promise<{ agencies: Agency[]; counts: AgencyTabCounts; total: number; page: PageInfo }> {
+  const { data, meta } = await api<ApiKyc[]>("/kyc", {
+    query: { ...paging, role: "agent", tab: KYC_TAB[tab], ...(route && route in ROUTE_FILTERS ? { "verification.method": route } : {}) },
+  });
   const t = ((meta?.summary as { tabs?: Record<string, number> } | undefined)?.tabs ?? {}) as Record<string, number>;
   return {
     agencies: data.map(toAgency),
@@ -148,12 +157,22 @@ function toConsultant(a: ApiAgent | ApiAgentDetail, miles: number, extra: Partia
   };
 }
 
-export async function listConsultants(paging: PageParams): Promise<{ consultants: Consultant[]; page: PageInfo }> {
-  const { data, meta } = await api<ApiAgent[]>("/admin/agents", { query: { ...paging } });
+export type ConsultantTabCounts = Record<ConsultantBucket, number>;
+
+export async function listConsultants(
+  paging: PageParams,
+  bucket: ConsultantBucket,
+  tier?: string,
+): Promise<{ consultants: Consultant[]; counts: ConsultantTabCounts; page: PageInfo }> {
+  const { data, meta } = await api<ApiAgent[]>("/admin/agents", {
+    query: { ...paging, bucket, ...(tier && tier in TIER ? { tier } : {}) },
+  });
+  const b = ((meta?.summary as { buckets?: Record<string, number> } | undefined)?.buckets ?? {}) as Record<string, number>;
   return {
     consultants: data.map((a) =>
       toConsultant(a, a.miles.available, { bookings: a.bookings.total, pendingBookings: a.bookings.total - a.bookings.approved }),
     ),
+    counts: { pending: b.pending ?? 0, active: b.active ?? 0, rejected: b.rejected ?? 0 },
     page: pageInfo(meta, paging, data.length),
   };
 }

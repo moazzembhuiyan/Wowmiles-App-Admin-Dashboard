@@ -1,8 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleX, Eye } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import { useGlobalSearch } from "@/components/layout/search-context";
+import { useRef, useState } from "react";
 import {
   ConfirmModal,
   DataTable,
@@ -20,8 +19,6 @@ import { newKey } from "@/features/admin/new-key";
 import type { FulfilmentStatus, Redemption, RedemptionTab } from "@/features/admin/rewards/types";
 import { fulfilmentTone, isOpenRedemption } from "./fulfilment";
 import { rewardTabs } from "./reward-tabs";
-
-const PAGE_SIZE = 6;
 
 const columns: Column<Redemption>[] = [
   { header: "Agent", cell: (r) => <PrimaryCell title={r.agent} sub={r.agency} /> },
@@ -44,19 +41,10 @@ const columns: Column<Redemption>[] = [
 ];
 
 export function RedemptionList({ redemptions: seed, tab }: { redemptions: Redemption[]; tab: RedemptionTab }) {
-  const { search } = useGlobalSearch();
   const [items, setItems] = useState<Redemption[]>(seed);
-  const [page, setPage] = useState(1);
   const [refunding, setRefunding] = useState<Redemption | null>(null);
   const keys = useRef(new Map<string, string>());
   const { toast, show } = useToast();
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return q
-      ? items.filter((r) => `${r.agent} ${r.agency} ${r.reward} ${r.publicId}`.toLowerCase().includes(q))
-      : items;
-  }, [items, search]);
 
   const setStatus = (id: string, status: FulfilmentStatus) =>
     setItems((list) => list.map((x) => (x.id === id ? { ...x, status } : x)));
@@ -95,11 +83,9 @@ export function RedemptionList({ redemptions: seed, tab }: { redemptions: Redemp
 
       <DataTable
         columns={columns}
-        rows={filtered}
+        rows={items}
         rowKey={(r) => r.id}
         empty={tab === "disputed" ? "No open disputes." : "No redemptions match your search."}
-        noun="redemptions"
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
         actions={(r) => (
           <RowActions
             viewLabel={`View redemption ${r.publicId}`}

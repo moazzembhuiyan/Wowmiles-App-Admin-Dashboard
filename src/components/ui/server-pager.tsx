@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { PageInfo } from "@/lib/paging";
 import { Pagination } from "./pagination";
@@ -19,15 +20,25 @@ function PagerBar({ info, noun }: { info: PageInfo; noun: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  if (info.pages <= 1) return null;
 
-  const go = (page: number) => {
+  const pastEnd = info.page > info.pages;
+  const go = (page: number, replace = false) => {
     const next = new URLSearchParams(params.toString());
     if (page <= 1) next.delete("page");
     else next.set("page", String(page));
     const qs = next.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    const href = qs ? `${pathname}?${qs}` : pathname;
+    if (replace) router.replace(href);
+    else router.push(href);
   };
+
+  // A `?page=` past the end goes to the last page instead of showing "Page 99 of 5".
+  useEffect(() => {
+    if (pastEnd) go(info.pages, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pastEnd, info.pages]);
+
+  if (info.pages <= 1 || pastEnd) return null;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">

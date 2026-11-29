@@ -31,3 +31,11 @@ export function roleForPath(pathname: string): Role {
   if (pathname === "/vendor" || pathname.startsWith("/vendor/")) return "vendor";
   return "admin";
 }
+
+/** A post-login return path is honoured only if it is a same-origin relative path inside the user's own portal. */
+export function safeReturnPath(next: string | null | undefined, role: Role): string | null {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes(String.fromCharCode(92)) || [...next].some((c) => c.charCodeAt(0) < 32)) return null;
+  const pathname = next.split(/[?#]/)[0];
+  if (isPublicPath(pathname) || pathname === SET_PASSWORD_PATH || pathname.startsWith("/session/")) return null;
+  return roleForPath(pathname) === role ? next : null;
+}

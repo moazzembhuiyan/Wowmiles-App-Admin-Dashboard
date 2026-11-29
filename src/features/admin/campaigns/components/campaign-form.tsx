@@ -22,6 +22,8 @@ import { MULTIPLIER, typeOptions } from "@/features/admin/campaigns/types";
 
 type Errors = Partial<Record<"name" | "description" | "ends" | "starts" | "budget" | "form" | "vendor", string>>;
 
+const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+
 const longDay = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
@@ -32,8 +34,8 @@ export function CampaignForm({ vendors }: { vendors: VendorOption[] }) {
   const [description, setDescription] = useState("");
   const [vendorId, setVendorId] = useState(vendors[0]?.id ?? "");
   const vendor = vendors.find((v) => v.id === vendorId)?.name ?? "";
-  const [starts, setStarts] = useState("2026-11-01");
-  const [ends, setEnds] = useState("2026-11-30");
+  const [starts, setStarts] = useState(() => isoDay(0));
+  const [ends, setEnds] = useState(() => isoDay(30));
   const [budget, setBudget] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState<string | null>(null);

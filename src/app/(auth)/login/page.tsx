@@ -3,6 +3,7 @@ import { adminPortal } from "../portal";
 
 export const metadata = { title: `Sign in | ${adminPortal.name}` };
 
-export default function LoginPage() {
-  return <LoginForm portal={adminPortal} />;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; expired?: string }> }) {
+  const { next, expired } = await searchParams;
+  return <LoginForm portal={adminPortal} returnTo={next} expired={expired === "1"} />;
 }

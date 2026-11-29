@@ -29,7 +29,7 @@ export async function duplicateCourse(id: string, title: string) {
   );
 }
 
-export type CourseInput = { title: string; description: string; category: string; miles: number; minutes: number; cover: string };
+export type CourseInput = { partner: string; partnerChanged: boolean; title: string; description: string; category: string; miles: number; minutes: number; cover: string };
 
 export async function saveCourse(id: string | null, input: CourseInput) {
   return runAction(
@@ -37,7 +37,7 @@ export async function saveCourse(id: string | null, input: CourseInput) {
       if (id) {
         await api(`/courses/${id}`, {
           method: "PATCH",
-          body: { title: input.title, description: input.description || undefined, category: input.category, miles: input.miles },
+          body: { title: input.title, description: input.description || undefined, category: input.category, miles: input.miles, banner: input.cover || undefined, ...(input.partnerChanged ? { partner: input.partner || null } : {}) },
         });
         return id;
       }
@@ -50,6 +50,7 @@ export async function saveCourse(id: string | null, input: CourseInput) {
           banner: input.cover,
           duration: input.minutes,
           miles: input.miles,
+          ...(input.partner ? { partner: input.partner } : {}),
         },
       });
       return data._id;

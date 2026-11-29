@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { Can } from "@/features/auth/can";
 import { PageMeta } from "@/components/layout/page-meta";
@@ -5,6 +6,8 @@ import { LinkButton, PageBody, ServerPager } from "@/components/ui";
 import { readParam, readPaging, type SearchParams } from "@/lib/paging";
 import { academyCounts, listCourses } from "@/features/admin/academy/api";
 import { CoursesList } from "@/features/admin/academy/components/courses-list";
+
+export const metadata: Metadata = { title: "Academy" };
 
 export default async function AcademyPage({ searchParams }: { searchParams: SearchParams }) {
   const status = (await readParam(searchParams, "status"))?.toLowerCase();

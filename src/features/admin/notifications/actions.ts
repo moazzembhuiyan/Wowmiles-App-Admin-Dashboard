@@ -14,6 +14,11 @@ const MESSAGES: Record<string, string> = {
 const PATHS = ["/notifications"];
 
 export type ComposeInput = {
+  /** Set when editing an existing draft or scheduled announcement. */
+  id?: string;
+  /** On edit, only send the audience and channel when the admin changed them. */
+  audienceChanged?: boolean;
+  channelChanged?: boolean;
   title: string;
   body: string;
   category: string;
@@ -48,19 +53,23 @@ export async function composeAnnouncement(input: ComposeInput) {
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
   return runAction(
     async () => {
-      const { data } = await api<{ id: string }>("/admin/announcements", {
-        method: "POST",
-        body: {
-          title: input.title,
-          body: input.body,
-          category,
-          audience,
-          channels,
-          scheduledAt,
-          expiresAt: input.expiresAt ? new Date(`${input.expiresAt}T23:59:59Z`).toISOString() : null,
-          link: null,
-        },
-      });
+      const fields = {
+        title: input.title,
+        body: input.body,
+        category,
+        scheduledAt,
+        expiresAt: input.expiresAt ? new Date(`${input.expiresAt}T23:59:59Z`).toISOString() : null,
+      };
+      const { data } = input.id
+        ? await api<{ id: string }>(`/admin/announcements/${input.id}`, {
+            method: "PATCH",
+            body: {
+              ...fields,
+              ...(input.audienceChanged ? { audience } : {}),
+              ...(input.channelChanged ? { channels } : {}),
+            },
+          })
+        : await api<{ id: string }>("/admin/announcements", { method: "POST", body: { ...fields, audience, channels, link: null } });
       if (input.send) {
         await api(`/admin/announcements/${data.id}/send`, {
           method: "POST",

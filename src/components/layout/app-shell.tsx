@@ -21,10 +21,16 @@ export function AppShell({ config, children }: AppShellProps) {
     <SearchProvider>
       <PageMetaProvider>
         <div className="min-h-screen bg-canvas">
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-medium focus:text-brand focus:shadow-lg"
+          >
+            Skip to content
+          </a>
           <Suspense fallback={null}>
             <Sidebar config={config} open={menuOpen} onClose={() => setMenuOpen(false)} />
           </Suspense>
-          <main className="min-h-screen lg:pl-[264px]">
+          <main id="main-content" tabIndex={-1} className="min-h-screen outline-none lg:pl-[264px]">
             <Header config={config} onMenuClick={() => setMenuOpen(true)} />
             <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
           </main>

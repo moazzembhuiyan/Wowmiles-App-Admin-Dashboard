@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, PauseCircle, PencilLine, PlayCircle, Send, Trash2 } from "lucide-react";
 import {
+  ConfirmModal,
   DataTable,
   FilterMenu,
   PageBody,
@@ -50,6 +51,7 @@ export function ServiceList({ services: rows }: { services: Service[] }) {
   const [type, setType] = useState<string>(TYPE_FILTERS[0]);
   const [page, setPage] = useState(1);
   const [pausing, setPausing] = useState<Service | null>(null);
+  const [deleting, setDeleting] = useState<Service | null>(null);
 
   const tabs = useMemo(
     () => [
@@ -91,7 +93,7 @@ export function ServiceList({ services: rows }: { services: Service[] }) {
       items.push({ label: "Submit for review", icon: Send, onClick: () => act(() => submitService(s.id), `${s.name} sent for review`) });
     }
     if (s.status === "Draft" || s.status === "Paused") {
-      items.push({ label: "Delete service", icon: Trash2, danger: true, onClick: () => act(() => deleteService(s.id), `${s.name} deleted`) });
+      items.push({ label: "Delete service", icon: Trash2, danger: true, onClick: () => setDeleting(s) });
     }
     return items;
   }
@@ -128,6 +130,20 @@ export function ServiceList({ services: rows }: { services: Service[] }) {
           act(() => pauseService(s.id), `${s.name} paused`);
         }}
       />
+      {deleting && (
+        <ConfirmModal
+          danger
+          title="Delete service?"
+          body={`${deleting.name} is deleted for good. This cannot be undone.`}
+          confirmLabel="Delete service"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            const target = deleting;
+            setDeleting(null);
+            act(() => deleteService(target.id), `${target.name} deleted`);
+          }}
+        />
+      )}
       {toast}
     </PageBody>
   );

@@ -35,7 +35,7 @@ export const STATUS_TONE: Record<ServiceStatus, PillTone> = {
 export const TYPE_FILTERS = ["All types", ...SERVICE_TYPES] as const;
 
 /** Miles issued per €1 of commission, set by the platform. */
-export const MILES_PER_EURO = 7.5;
+export const MILES_PER_EURO = 10;
 
 export const formatRate = (rate: number | null) => (rate === null ? "Not set" : `${rate}%`);
 

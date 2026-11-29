@@ -3,6 +3,8 @@ export type AgencyBucket = "pending" | "active" | "rejected";
 
 export type Agency = {
   id: string;
+  /** The primary contact's user account; suspending the agency blocks it. */
+  userId?: string;
   name: string;
   legalName: string;
   location: string;
@@ -23,9 +25,12 @@ export type Agency = {
 
 export function agencyBucket(a: Pick<Agency, "status" | "showInPendingView">): AgencyBucket {
   if (a.status === "Needs review" || a.status === "Document unclear" || a.showInPendingView) return "pending";
-  if (a.status === "Active") return "active";
+  if (a.status === "Active" || a.status === "Suspended") return "active";
   return "rejected";
 }
+
+/** `GET /kyc` `verification.method` value to its label. */
+export const ROUTE_FILTERS = { iata: "IATA", vat: "VAT", business_licence: "Trade licence", chamber_of_commerce: "Chamber of Commerce" } as const;
 
 export const agencyTabs = [
   { key: "pending", label: "Awaiting verification" },

@@ -10,6 +10,7 @@ type ApiAudit = {
   action: string;
   entityType: string;
   entityId: string;
+  entityLabel?: string | null;
   actor: { id: string; name: string | null; role: string; adminRole: string | null } | null;
   reason?: string | null;
   appliesFrom: string | null;
@@ -51,8 +52,8 @@ export function toAuditEntry(e: ApiAudit): AuditEntry {
     who: e.actor?.name ?? "System",
     whoRole: e.actor ? (e.actor.adminRole ? (ROLE[e.actor.adminRole] ?? e.actor.adminRole) : humanise(e.actor.role)) : "System",
     action: humanise(e.action),
-    record: e.entityId,
-    recordLong: `${e.entityType} · ${e.entityId}`,
+    record: e.entityLabel ?? `${humanise(e.entityType)} …${e.entityId.slice(-6)}`,
+    recordLong: `${humanise(e.entityType)} · ${e.entityLabel ? `${e.entityLabel} · ` : ""}${e.entityId}`,
     change: after ? after.value : humanise(e.action),
     tone,
     before,
@@ -63,8 +64,12 @@ export function toAuditEntry(e: ApiAudit): AuditEntry {
   };
 }
 
-export async function listAudit(paging: PageParams): Promise<{ entries: AuditEntry[]; totals: Record<"All" | AuditCategory, number>; page: PageInfo }> {
-  const { data, meta } = await api<ApiAudit[]>("/admin/audit-events", { query: { ...paging } });
+export async function listAudit(
+  paging: PageParams,
+  group?: string,
+  actor?: string,
+): Promise<{ entries: AuditEntry[]; totals: Record<"All" | AuditCategory, number>; page: PageInfo }> {
+  const { data, meta } = await api<ApiAudit[]>("/admin/audit-events", { query: { ...paging, group, actor } });
   const tabs = ((meta?.summary as { tabs?: Record<string, number> } | undefined)?.tabs ?? {}) as Record<string, number>;
   return {
     entries: data.map(toAuditEntry),

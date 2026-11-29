@@ -3,15 +3,18 @@
 import { Check, LockKeyhole } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { resetPasswordAction } from "@/features/auth/actions";
 import { cn } from "@/lib/cn";
 import { AuthField } from "./auth-field";
 import { AuthHead, AuthSubmit } from "./auth-parts";
 
-export function ResetForm({ email }: { email: string }) {
+export function ResetForm({ email, token }: { email: string | null; token: string }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [formError, setFormError] = useState<string | undefined>();
 
   const rules = [
     { label: "At least 10 characters", ok: password.length >= 10 },
@@ -26,15 +29,22 @@ export function ResetForm({ email }: { email: string }) {
         ? "Confirm your new password."
         : undefined;
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setSubmitted(true);
-    if (allRulesMet && confirm === password) router.push("/reset-password/success");
+    if (!allRulesMet || confirm !== password) return;
+    setPending(true);
+    setFormError(undefined);
+    const result = await resetPasswordAction(token, password).catch(() => ({ error: "Could not reach the server. Try again." }));
+    if ("ok" in result) return router.push("/reset-password/success");
+    if ("expired" in result && result.expired) return router.push("/reset-password/expired");
+    setPending(false);
+    setFormError(result.error);
   }
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
-      <AuthHead title="Set a new password" subtitle={"For " + email} />
+      <AuthHead title="Set a new password" subtitle={email ? "For " + email : undefined} />
       <AuthField
         label="New password"
         type="password"
@@ -69,7 +79,12 @@ export function ResetForm({ email }: { email: string }) {
           </li>
         ))}
       </ul>
-      <AuthSubmit>Save new password</AuthSubmit>
+      {formError && (
+        <p role="alert" className="rounded-xl bg-error-subtle px-4 py-3 text-[14px] leading-5 text-error-ink">
+          {formError}
+        </p>
+      )}
+      <AuthSubmit pending={pending}>{pending ? "Saving…" : "Save new password"}</AuthSubmit>
     </form>
   );
 }

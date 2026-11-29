@@ -2,6 +2,7 @@
 
 import { History, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useUrlParams } from "@/lib/use-url-params";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import {
@@ -41,10 +42,12 @@ type HubProps = {
   /** Server paging for the current view; `page.total` is the true number of rows. */
   page: PageInfo;
   negativeCount?: number;
+  tier?: string;
 };
 
-export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged = [], page, negativeCount = 0 }: HubProps) {
-  const [tier, setTier] = useState(tierFilters[0]);
+export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged = [], page, negativeCount = 0, tier: tierParam }: HubProps) {
+  const { set } = useUrlParams();
+  const tier = tierFilters.find((t) => t.toLowerCase() === tierParam) ?? tierFilters[0];
   const [raised, setRaised] = useState(raisedFilters[0]);
   const [adjusting, setAdjusting] = useState<LoyaltyAgent | null>(null);
   const { search } = useGlobalSearch();
@@ -64,10 +67,9 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
       agents.filter(
         (a) =>
           (view !== "negative" || a.available < 0) &&
-          (tier === tierFilters[0] || a.tier === tier) &&
           (!q || `${a.name} ${a.agency}`.toLowerCase().includes(q)),
       ),
-    [agents, view, tier, q],
+    [agents, view, q],
   );
   const adjustmentRows = useMemo(
     () => log.filter((a) => !q || `${a.agent} ${a.reason}`.toLowerCase().includes(q)),
@@ -126,7 +128,7 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
     view === "flagged" ? (
       <FilterMenu heading="Raised" options={raisedFilters} value={raised} onChange={setRaised} />
     ) : view === "adjustments" ? null : (
-      <FilterMenu heading="Tier" options={tierFilters} value={tier} onChange={setTier} />
+      <FilterMenu heading="Tier" options={tierFilters} value={tier} onChange={(v) => set({ tier: v === tierFilters[0] ? undefined : v.toLowerCase() })} />
     );
 
   return (
@@ -156,7 +158,7 @@ export function LoyaltyHub({ view, agents = [], adjustments: log = [], flagged =
           columns={balanceColumns}
           rows={agentRows}
           rowKey={(a) => a.id}
-          empty="No agents match your filters."
+          empty={view === "negative" ? "No negative balances." : "No agents match your filters."}
           actions={(a) => (
             <RowActions
               viewHref={`/loyalty/${a.id}`}

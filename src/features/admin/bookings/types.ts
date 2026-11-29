@@ -91,6 +91,7 @@ export type Reversal = {
 
 export const BOOKING_TABS = { overdue: "Overdue", awaiting: "Awaiting supplier", confirmed: "Confirmed" } as const;
 export type BookingTab = keyof typeof BOOKING_TABS;
+export const isBookingTab = (v: string | undefined): v is BookingTab => !!v && v in BOOKING_TABS;
 export const toBookingTab = (v: string | undefined): BookingTab => (v && v in BOOKING_TABS ? (v as BookingTab) : "overdue");
 
 export const REVERSAL_TABS = { to_process: "To process", partly_recovered: "Partly recovered", completed: "Completed" } as const;

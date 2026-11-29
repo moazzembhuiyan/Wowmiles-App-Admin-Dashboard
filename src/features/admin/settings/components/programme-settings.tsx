@@ -1,16 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
-import { Callout, Card, PageBody, SettingRow } from "@/components/ui";
+import { Button, Callout, Card, PageBody, SettingRow, WriteGate } from "@/components/ui";
+import { saveTierThresholds } from "../actions";
+import type { ProgramConfig } from "../api";
 import { SectionTitle, SettingInput } from "./settings-parts";
 import { SettingsTabs } from "./settings-tabs";
 
 const formatPoints = (n: string) => (Number(n) || 0).toLocaleString("en-US");
+const SAMPLE_BOOKING_EUR = 1000;
+const fmtPct = (n: number) => `${Number(n.toFixed(2))}%`;
 
-export function ProgrammeSettings() {
-  const [gold, setGold] = useState("3000");
-  const [platinum, setPlatinum] = useState("8000");
+export function ProgrammeSettings({ config }: { config: ProgramConfig }) {
+  const { milesPerEur, statusPointsPerMile, tiers, booking } = config;
+  const editable = tiers.slice(1);
+  const initial = Object.fromEntries(editable.map((t) => [t.key, String(t.minPoints)]));
+  const [values, setValues] = useState<Record<string, string>>(initial);
+  const [saved, setSaved] = useState(initial);
+  const [error, setError] = useState<string | undefined>();
+  const [done, setDone] = useState(false);
+  const [pending, startSave] = useTransition();
+
+  const ratePct = booking.defaultEarnPer1000Eur / (milesPerEur * 10);
+  const pointsPerBooking = SAMPLE_BOOKING_EUR * (ratePct / 100) * milesPerEur * statusPointsPerMile;
+  const sampleEur = 3200;
+  const sampleCommission = sampleEur * (ratePct / 100);
+  const dirty = editable.some((t) => values[t.key] !== saved[t.key]);
+
+  function save() {
+    setDone(false);
+    const nums = editable.map((t) => Number(values[t.key]));
+    if (nums.some((n, i) => !values[editable[i].key] || n <= (i === 0 ? 0 : nums[i - 1]))) {
+      return setError("Each level must start above the one before it.");
+    }
+    setError(undefined);
+    startSave(async () => {
+      const result = await saveTierThresholds(Object.fromEntries(editable.map((t, i) => [t.key, nums[i]])));
+      if (result.ok) {
+        setSaved(values);
+        setDone(true);
+      } else setError(result.error);
+    });
+  }
 
   return (
     <>
@@ -20,13 +52,13 @@ export function ProgrammeSettings() {
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <Card>
             <SectionTitle title="How a booking becomes miles" hint="Applies to every supplier unless their contract overrides it" />
-            <SettingRow title="Default commission rate" hint="Set per supplier in their contract">0.5% of booking value</SettingRow>
-            <SettingRow title="Share that funds rewards" hint="Pays for the agent's miles">75%</SettingRow>
-            <SettingRow title="Beverly platform share" hint="Kept as revenue">25%</SettingRow>
-            <SettingRow title="Mile value to agents" hint="Fixed platform-wide">€0.10</SettingRow>
-            <SettingRow title="Effective conversion" hint="Commission × 7.5">7.5 miles per €1</SettingRow>
+            <SettingRow title="Default commission rate" hint="Set per supplier in their contract">{fmtPct(ratePct)} of booking value</SettingRow>
+            <SettingRow title="Funding" hint="All commission funds the agent's miles">100%</SettingRow>
+            <SettingRow title="Mile value to agents" hint="Fixed platform-wide">€{(1 / milesPerEur).toFixed(2)}</SettingRow>
+            <SettingRow title="Conversion" hint="Miles issued per €1 of commission">{milesPerEur} miles per €1</SettingRow>
             <p className="px-5 pb-5 text-[14px] leading-5 text-ink-tertiary">
-              A €3,200 booking at 0.5% pays €16 commission. €12 of that funds 120 miles for the agent; €4 is Beverly&apos;s.
+              A €{sampleEur.toLocaleString("en-US")} booking at {fmtPct(ratePct)} pays €{Number(sampleCommission.toFixed(2))} commission, which funds{" "}
+              {Math.round(sampleCommission * milesPerEur).toLocaleString("en-US")} miles for the agent.
             </p>
           </Card>
 
@@ -36,18 +68,45 @@ export function ProgrammeSettings() {
             </Callout>
             <Card>
               <SectionTitle title="Status thresholds" hint="Status points are earned 1 per mile and are never spent" />
-              <SettingRow title="Silver" hint="Starting level">
-                <ThresholdInput value="0" disabled label="Silver threshold" />
+              <SettingRow title={tiers[0].name} hint="Starting level">
+                <ThresholdInput value="0" disabled label={`${tiers[0].name} threshold`} />
               </SettingRow>
-              <SettingRow title="Gold" hint="≈ 27 bookings at €1,000 and 1.5%">
-                <ThresholdInput value={gold} onChange={setGold} label="Gold threshold" />
-              </SettingRow>
-              <SettingRow title="Platinum" hint="≈ 71 bookings at €1,000 and 1.5%">
-                <ThresholdInput value={platinum} onChange={setPlatinum} label="Platinum threshold" />
-              </SettingRow>
-              <p className="sr-only" aria-live="polite">
-                Gold at {formatPoints(gold)} points, Platinum at {formatPoints(platinum)} points
-              </p>
+              {editable.map((t) => (
+                <SettingRow
+                  key={t.key}
+                  title={t.name}
+                  hint={`≈ ${Math.round(Number(values[t.key] || 0) / pointsPerBooking)} bookings at €${SAMPLE_BOOKING_EUR.toLocaleString("en-US")} and ${fmtPct(ratePct)}`}
+                >
+                  <ThresholdInput
+                    value={values[t.key]}
+                    onChange={(v) => {
+                      setDone(false);
+                      setValues((prev) => ({ ...prev, [t.key]: v }));
+                    }}
+                    label={`${t.name} threshold`}
+                  />
+                </SettingRow>
+              ))}
+              <WriteGate>
+                <div className="flex flex-col gap-3 border-t border-hairline px-5 py-3.5">
+                  <p className="text-[14px] leading-5 text-ink-tertiary">Applies to new activity. Agents already placed in a level keep it until their points change.</p>
+                  {error && (
+                    <p role="alert" className="rounded-xl bg-error-subtle px-4 py-3 text-[14px] leading-5 text-error-ink">
+                      {error}
+                    </p>
+                  )}
+                  {done && (
+                    <p role="status" className="text-[14px] font-medium text-success-ink">
+                      Thresholds saved
+                    </p>
+                  )}
+                  <div className="flex justify-end">
+                    <Button variant="primary" onClick={save} disabled={!dirty || pending}>
+                      {pending ? "Saving…" : "Save thresholds"}
+                    </Button>
+                  </div>
+                </div>
+              </WriteGate>
             </Card>
           </div>
         </div>

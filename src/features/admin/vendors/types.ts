@@ -44,3 +44,15 @@ export const SERVICE_TYPES = [
   { value: "dmc", label: "Tour operator" },
   { value: "other", label: "Other" },
 ] as const;
+
+/** Highest commission rate (percent) the admin portal accepts for a vendor. */
+export const MAX_RATE_PCT = 10;
+
+/** Error text for a rate field, or "" when the rate is acceptable. Rates move in steps of 0.01%. */
+export function rateError(text: string): string {
+  const rate = Number(text);
+  if (!text.trim() || Number.isNaN(rate)) return `Enter a rate between 0 and ${MAX_RATE_PCT}%.`;
+  if (rate < 0 || rate > MAX_RATE_PCT) return `The rate must be between 0 and ${MAX_RATE_PCT}%.`;
+  if (Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-9) return "Use at most two decimal places.";
+  return "";
+}

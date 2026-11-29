@@ -40,6 +40,11 @@ export type Campaign = {
   /** Admin paused it, so the supplier cannot resume. */
   pausedByAdmin: boolean;
   reviewNote: string;
+  /** Raw values the edit form starts from. */
+  startsOn: string;
+  endsOn: string;
+  multiplierValue: number;
+  serviceIds: string[];
   results?: Results;
 };
 
@@ -54,6 +59,9 @@ export const tabOf: Record<CampaignStatus, CampaignTab | null> = {
   "Budget spent": "Ended",
   Ended: "Ended",
 };
+
+/** Statuses the backend lets the supplier edit, launch or submit. */
+export const EDITABLE_STATUSES: CampaignStatus[] = ["Draft", "Needs a budget", "Rejected"];
 
 export const multiplierOptions = ["1.5×", "2×", "3×"];
 export const ALL_SERVICES = "All live services";

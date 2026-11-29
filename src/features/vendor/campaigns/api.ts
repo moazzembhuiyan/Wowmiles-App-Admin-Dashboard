@@ -85,6 +85,10 @@ export function toCampaign(c: ApiCampaign): Campaign {
     status,
     pausedByAdmin: c.pausedBy === "admin",
     reviewNote: c.reviewNote ?? "",
+    startsOn: c.startsAt.slice(0, 10),
+    endsOn: c.endsAt.slice(0, 10),
+    multiplierValue: c.multiplier,
+    serviceIds: services.map((s) => s.id),
     results: resultsOf(c.stats),
   };
 }

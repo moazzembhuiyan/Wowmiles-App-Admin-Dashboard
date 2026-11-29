@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Callout, Field, FormActionBar, Input, LinkButton, Panel, SelectField, SuccessModal } from "@/components/ui";
 import { createVendor } from "@/features/admin/vendors/actions";
-import { SERVICE_TYPES, type CategoryOption } from "@/features/admin/vendors/types";
+import { SERVICE_TYPES, rateError, type CategoryOption } from "@/features/admin/vendors/types";
 import { DetailLayout } from "./detail-layout";
 
 type ErrorKey = "supplier" | "trading" | "link" | "rate" | "form";
@@ -12,13 +12,22 @@ type Errors = Partial<Record<ErrorKey, string>>;
 
 const SECTION_GRID = "grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2";
 
+function isHttpsUrl(text: string) {
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && url.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
 function validate(values: { supplier: string; trading: string; link: string; rate: string; categories: number }): Errors {
   const errors: Errors = {};
   if (!/^[a-f0-9]{24}$/i.test(values.supplier.trim())) errors.supplier = "Enter the supplier's account ID (24 characters)";
   if (!values.trading.trim()) errors.trading = "Enter the name agents will see";
-  if (values.link && !/^https:\/\/.+\..+/.test(values.link)) errors.link = "Use a full link, starting with https://";
-  const rate = parseFloat(values.rate);
-  if (!(rate > 0 && rate <= 10)) errors.rate = "Enter a rate between 0 and 10%";
+  if (values.link.trim() && !isHttpsUrl(values.link.trim())) errors.link = "Enter a valid link, starting with https://";
+  const rateProblem = rateError(values.rate);
+  if (rateProblem) errors.rate = rateProblem;
   if (values.categories === 0) errors.form = "There are no supplier categories to choose from yet.";
   return errors;
 }
@@ -54,7 +63,7 @@ export function VendorForm({ categories }: { categories: CategoryOption[] }) {
         aside={
           <>
             <Callout title="How the rate works">
-              Commission × 7.5 gives the agent&apos;s miles. A €1,000 booking at 0.5% pays €5 commission, €3.75 of which funds 37 miles.
+              All commission funds the agent&apos;s miles at the programme rate shown in Settings. A €1,000 booking at 0.5% pays €5 commission, which funds 50 miles.
             </Callout>
             <Callout tone="neutral" title="Supplier account first">
               A vendor profile belongs to a supplier account. The supplier registers and is approved under Agencies, then you add the profile here with their account ID.

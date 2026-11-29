@@ -85,17 +85,28 @@ export type BookingQueue = {
   bookings: Booking[];
   counts: Record<BookingStatus, number>;
   appeals: number;
+  reversals: number;
   page: PageInfo;
 };
 
 /** Pages only the active tab; the counts for every tab come from `meta.summary.tabs`. */
-export async function listBookings(paging: PageParams, tab: BookingTab): Promise<BookingQueue> {
-  const { data, meta } = await api<ApiClaim[]>("/admin/booking-claims", { query: { ...paging, tab } });
+/** Reversals still to process, from the sidebar counts (the same number as the badge elsewhere). */
+export async function countReversalsToProcess(): Promise<number> {
+  const res = await api<{ loyalty?: { reversalsToProcess?: number } }>("/admin/counts").catch(() => null);
+  return res?.data.loyalty?.reversalsToProcess ?? 0;
+}
+
+export async function listBookings(paging: PageParams, tab: BookingTab, supplier?: string): Promise<BookingQueue> {
+  const [{ data, meta }, reversals] = await Promise.all([
+    api<ApiClaim[]>("/admin/booking-claims", { query: { ...paging, tab, supplier } }),
+    countReversalsToProcess(),
+  ]);
   const tabs = (meta?.summary as { tabs?: Record<string, number> } | undefined)?.tabs ?? {};
   return {
     bookings: data.map(toBooking),
     counts: { Overdue: tabs.overdue ?? 0, "Awaiting supplier": tabs.awaiting ?? 0, Confirmed: tabs.confirmed ?? 0 },
     appeals: tabs.appeals ?? 0,
+    reversals,
     page: pageInfo(meta, paging, data.length),
   };
 }

@@ -70,15 +70,23 @@ const adminConfig: PortalConfig = {
   user: { initials: "AM", name: "Amira Nasser", role: "Administrator" },
   logoutHref: "/login",
   searchPlaceholder: "Search bookings, agencies…",
-  notificationsSummary:
-    "12 agencies are waiting for verification and 148 bookings need a supplier response.",
+  notificationsSummary: "Nothing is waiting for you right now.",
 };
 
 /** Sidebar and user card follow the signed-in admin role; areas the role cannot open are hidden. */
-export function AdminShell({ children, person }: { children: ReactNode; person?: { name: string; initials: string } }) {
+export function AdminShell({
+  children,
+  person,
+  summary,
+}: {
+  children: ReactNode;
+  person?: { name: string; initials: string };
+  summary?: string;
+}) {
   const role = useAdminRole();
   const config: PortalConfig = {
     ...adminConfig,
+    notificationsSummary: summary ?? adminConfig.notificationsSummary,
     navigation: adminConfig.navigation
       .map((group) => ({
         ...group,

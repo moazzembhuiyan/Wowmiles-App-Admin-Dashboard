@@ -30,7 +30,7 @@ function AssignForm({ ticket, owners, onClose, onAssign }: Omit<AssignTicketDial
         label="Owner"
         size="lg"
         value={owner}
-        options={[...(ticket.assigneeId ? [] : [{ value: "", label: "Unassigned" }]), ...owners.map((o) => ({ value: o.id, label: o.name }))]}
+        options={[...(ticket.assigneeId ? [] : [{ value: "", label: "Unassigned" }]), ...owners.map((o) => ({ value: o.id, label: o.email ? `${o.name} (${o.email})` : o.name }))]}
         onChange={(e) => setOwner(e.target.value)}
       />
       <SelectField

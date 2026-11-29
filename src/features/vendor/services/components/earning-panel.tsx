@@ -10,7 +10,7 @@ export function EarningPanel({ rate = null }: { rate?: number | null }) {
         <DetailRow label="Miles per €1 of commission" sub="Set by Beverly" value={MILES_PER_EURO} />
         <DetailRow label="Mile value to agents" sub="Fixed platform-wide" value="€0.10" />
         <p className="mt-2 border-t border-hairline pt-3.5 text-[14px] leading-5 text-ink-tertiary">
-          A €2,000 booking pays €10 commission. €7.50 of that funds 75 miles for the agent.
+          A €2,000 booking pays €10 commission, which funds {10 * MILES_PER_EURO} miles for the agent.
         </p>
       </Panel>
       <Callout tone="neutral" title="Goes to Beverly first">

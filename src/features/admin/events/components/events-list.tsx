@@ -1,15 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Users, XCircle } from "lucide-react";
 import { Callout, ConfirmModal, DataTable, Pill, PrimaryCell, RowActions, StatCard, useToast, type PillTone } from "@/components/ui";
-import { useGlobalSearch } from "@/components/layout/search-context";
 import { cancelEvent as cancelEventAction } from "@/features/admin/events/actions";
 import type { EventKpi, EventRow, EventStatus } from "@/features/admin/events/types";
 import { euro } from "@/features/admin/events/data/format";
-
-const PAGE_SIZE = 5;
 
 const statusTone: Record<EventStatus, PillTone> = {
   Live: "success",
@@ -20,18 +17,10 @@ const statusTone: Record<EventStatus, PillTone> = {
 };
 
 export function EventsList({ rows, kpis: eventKpis }: { rows: EventRow[]; kpis: EventKpi[] }) {
-  const { search } = useGlobalSearch();
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [page, setPage] = useState(1);
   const [cancelling, setCancelling] = useState<EventRow | null>(null);
   const { toast, show } = useToast();
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) => [r.name, r.venue, r.sponsor, r.status].some((v) => v.toLowerCase().includes(q)));
-  }, [rows, search]);
 
   const cancelEvent = (target: EventRow) => {
     setCancelling(null);
@@ -60,10 +49,8 @@ export function EventsList({ rows, kpis: eventKpis }: { rows: EventRow[]; kpis: 
       </div>
 
       <DataTable
-        rows={filtered}
+        rows={rows}
         rowKey={(r) => r.id}
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
-        noun="events"
         empty="No events match your search"
         columns={[
           { header: "Event", width: "28%", cell: (r) => <PrimaryCell title={r.name} sub={r.venue} /> },

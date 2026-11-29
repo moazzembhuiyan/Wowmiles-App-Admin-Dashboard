@@ -2,9 +2,9 @@
 
 import { Check, Eye, Upload, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useUrlParams } from "@/lib/use-url-params";
 import { useSyncedState } from "@/lib/use-synced-state";
 import { PageMeta } from "@/components/layout/page-meta";
-import { useGlobalSearch } from "@/components/layout/search-context";
 import {
   DataTable,
   FilterMenu,
@@ -21,6 +21,7 @@ import {
 import {
   agencyBucket,
   agencyTabs,
+  ROUTE_FILTERS,
   type Agency,
   type AgencyBucket,
   type AgencyStatus,
@@ -34,26 +35,25 @@ const statusTone: Record<AgencyStatus, PillTone> = {
   "Document unclear": "error",
   Active: "success",
   Rejected: "neutral",
-  Suspended: "brand",
+  Suspended: "warning",
 };
 
-const routeFilters = ["All routes", "IATA", "VAT", "Trade licence", "Chamber of Commerce"];
+const ALL_ROUTES = "All routes";
+const routeKeys = Object.keys(ROUTE_FILTERS) as (keyof typeof ROUTE_FILTERS)[];
+const routeOptions = [ALL_ROUTES, ...routeKeys.map((k) => ROUTE_FILTERS[k])];
 
 const summaryNoun: Record<AgencyBucket, string> = {
   pending: "awaiting verification",
-  active: "active agencies",
-  rejected: "rejected agencies",
+  active: "active",
+  rejected: "rejected",
 };
 
-type Props = { initialAgencies: Agency[]; counts: Record<AgencyBucket, number>; total: number };
+type Props = { initialAgencies: Agency[]; counts: Record<AgencyBucket, number>; total: number; tab: AgencyBucket; route?: string };
 
-export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }: Props) {
+export function AgencyDirectory({ initialAgencies, counts: serverCounts, total, tab, route }: Props) {
   const [agencies, setAgencies] = useSyncedState(initialAgencies);
-  const [tab, setTab] = useState<AgencyBucket>("pending");
-  const [route, setRoute] = useState(routeFilters[0]);
-  const [page, setPage] = useState(1);
+  const { hrefWith, set } = useUrlParams();
   const [deciding, setDeciding] = useState<{ agency: Agency; kind: DecisionKind } | null>(null);
-  const { search } = useGlobalSearch();
   const { toast, show } = useToast();
 
   const counts = useMemo(() => {
@@ -66,14 +66,8 @@ export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }
     ) as Record<AgencyBucket, string>;
   }, [agencies, initialAgencies, serverCounts]);
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return agencies.filter((a) => {
-      if (agencyBucket(a) !== tab) return false;
-      if (route !== routeFilters[0] && !a.verificationRoute.toLowerCase().includes(route.toLowerCase())) return false;
-      return !q || `${a.name} ${a.location} ${a.verificationRoute}`.toLowerCase().includes(q);
-    });
-  }, [agencies, tab, route, search]);
+  // Search, route and tab are applied by the server; this only drops rows already decided on this page.
+  const rows = useMemo(() => agencies.filter((a) => agencyBucket(a) === tab), [agencies, tab]);
 
   const setStatus = async (agency: Agency, status: AgencyStatus, message: string, call: () => Promise<{ ok: boolean; error?: string }>) => {
     const res = await call();
@@ -84,14 +78,14 @@ export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }
 
   const menuItems = (a: Agency): MenuItem[] => [
     { label: "View details", icon: Eye, href: `/agencies/${a.id}` },
-    ...(a.status !== "Active"
+    ...(a.status !== "Active" && a.status !== "Suspended"
       ? [{ label: "Approve agency", icon: Check, onClick: () => setStatus(a, "Active", `${a.name} approved. ${a.agents} agent accounts activated.`, () => approveAgency(a.id)) }]
       : []),
     ...(agencyBucket(a) === "pending"
       ? [{ label: "Ask for a document", icon: Upload, onClick: () => setDeciding({ agency: a, kind: "document" }) }]
       : []),
     ...(a.status !== "Rejected" && a.status !== "Suspended"
-      ? [{ label: "Reject", icon: XCircle, danger: true, divider: true, onClick: () => setDeciding({ agency: a, kind: "reject" }) }]
+      ? [{ label: a.status === "Active" ? "Revoke approval" : "Reject", icon: XCircle, danger: true, divider: true, onClick: () => setDeciding({ agency: a, kind: "reject" }) }]
       : []),
   ];
 
@@ -112,20 +106,13 @@ export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }
         <PillTabs
           label="Agency status"
           value={tab}
-          onChange={(k) => {
-            setTab(k as AgencyBucket);
-            setPage(1);
-          }}
-          tabs={agencyTabs.map((t) => ({ key: t.key, label: t.label, count: counts[t.key] }))}
+          tabs={agencyTabs.map((t) => ({ key: t.key, label: t.label, count: counts[t.key], href: hrefWith({ tab: t.key }) }))}
         />
         <FilterMenu
           heading="Verification route"
-          options={routeFilters}
-          value={route}
-          onChange={(v) => {
-            setRoute(v);
-            setPage(1);
-          }}
+          options={routeOptions}
+          value={(route && ROUTE_FILTERS[route as keyof typeof ROUTE_FILTERS]) || ALL_ROUTES}
+          onChange={(v) => set({ route: routeKeys.find((k) => ROUTE_FILTERS[k] === v) })}
         />
       </div>
 
@@ -133,9 +120,7 @@ export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }
         columns={columns}
         rows={rows}
         rowKey={(a) => a.id}
-        paging={{ page, onChange: setPage, pageSize: 5 }}
-        empty="No agencies match your filters."
-        summary={(shown, total) => `Showing ${shown} of ${total} ${summaryNoun[tab]}`}
+        empty={`No agencies ${summaryNoun[tab]}.`}
         actions={(a) => (
           <RowActions
             viewHref={`/agencies/${a.id}`}
@@ -149,12 +134,13 @@ export function AgencyDirectory({ initialAgencies, counts: serverCounts, total }
       <AgencyDecisionDialog
         kind={deciding?.kind ?? null}
         agencyName={deciding?.agency.name ?? ""}
+        approved={deciding?.agency.status === "Active"}
         onClose={() => setDeciding(null)}
         onSubmit={(kind, note) => {
           const d = deciding;
           setDeciding(null);
           if (!d) return;
-          if (kind === "reject") void setStatus(d.agency, "Rejected", `${d.agency.name} rejected.`, () => rejectAgency(d.agency.id, note));
+          if (kind === "reject") void setStatus(d.agency, "Rejected", d.agency.status === "Active" ? `${d.agency.name} approval revoked.` : `${d.agency.name} rejected.`, () => rejectAgency(d.agency.id, note));
           else void setStatus(d.agency, "Document unclear", `Document request sent to ${d.agency.contactName}.`, () => requestAgencyDocument(d.agency.id, note));
         }}
       />

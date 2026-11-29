@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, Field, Input, Modal, ModalActions, ModalTitle } from "@/components/ui";
+import { rateError } from "@/features/admin/vendors/types";
 
 export type Terms = { rate: string; reason: string };
 
@@ -17,7 +18,8 @@ type EditTermsDialogProps = {
 function EditTermsForm({ vendorName, terms, error, onClose, onSave }: Omit<EditTermsDialogProps, "open">) {
   const [rate, setRate] = useState(terms.rate);
   const [reason, setReason] = useState(terms.reason);
-  const valid = rate !== "" && Number(rate) >= 0 && Number(rate) <= 50 && reason.trim().length >= 3;
+  const rateProblem = rate !== terms.rate || rate === "" ? rateError(rate) : "";
+  const valid = !rateError(rate) && reason.trim().length >= 3;
 
   return (
     <div className="flex flex-col gap-4">
@@ -25,8 +27,8 @@ function EditTermsForm({ vendorName, terms, error, onClose, onSave }: Omit<EditT
         <ModalTitle>Edit terms</ModalTitle>
         <p className="text-[14px] leading-5 text-ink-tertiary">{vendorName} · the change is saved as a new rate version</p>
       </div>
-      <Field label="Commission rate (%)">
-        <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
+      <Field label="Commission rate (%)" error={rateProblem}>
+        <Input inputMode="decimal" value={rate} invalid={!!rateProblem} onChange={(e) => setRate(e.target.value)} />
       </Field>
       <Field label="Reason" error={error}>
         <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why the rate changes" />

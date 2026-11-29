@@ -30,3 +30,9 @@ export async function listCommissions(): Promise<CommissionCategory[]> {
       overrides: 0,
     }));
 }
+
+/** Programme-wide miles liability for the finance summary. */
+export async function getFinanceSummary(): Promise<{ outstandingMiles: number; outstandingEurMinor: number }> {
+  const { data } = await api<{ miles: { outstanding: number; outstandingEurMinor: number } }>("/admin/overview");
+  return { outstandingMiles: data.miles.outstanding, outstandingEurMinor: data.miles.outstandingEurMinor };
+}

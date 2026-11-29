@@ -12,6 +12,8 @@ const MESSAGES: Record<string, string> = {
   REWARD_PRICE_MISSING: "Beverly has not set the miles price yet, so this listing cannot go live.",
   REWARD_NOT_FOUND: "This listing no longer exists.",
   REWARD_NOT_PUBLISHED: "Only live listings can be paused.",
+  REWARD_NOT_DELETABLE: "Only drafts and listings sent back to you can be deleted. Pause a live listing instead.",
+  REWARD_HAS_REDEMPTIONS: "This listing already has redemptions, so it cannot be deleted.",
   REWARD_NOT_PAUSED: "This listing is not paused.",
   REWARD_PAUSED_BY_ADMIN: "Beverly paused this listing, so you cannot resume it. Contact them to reopen it.",
   REQUIRED_INFO_NOT_ALLOWED: "Only listings you confirm yourself can ask the agent for booking details.",
@@ -44,6 +46,10 @@ export async function saveListing(id: string, draft: ListingDraft) {
 
 export async function submitListing(id: string) {
   return done(() => api(`/provider/rewards/${id}/submit`, { method: "POST" }));
+}
+
+export async function deleteListing(id: string) {
+  return done(() => api(`/provider/rewards/${id}`, { method: "DELETE" }));
 }
 
 export async function pauseListing(id: string) {

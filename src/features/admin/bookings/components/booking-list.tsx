@@ -2,8 +2,8 @@
 
 import { Writable } from "@/features/auth/can";
 import { Check } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useGlobalSearch } from "@/components/layout/search-context";
+import { useState } from "react";
+import { useUrlParams } from "@/lib/use-url-params";
 import { Button, FilterMenu, PageBody, PillTabs, useToast } from "@/components/ui";
 import { approveBookings, rejectBooking, requestCorrection } from "@/features/admin/bookings/actions";
 import { BOOKING_TABS, type Booking, type BookingStatus, type BookingTab } from "@/features/admin/bookings/types";
@@ -16,31 +16,34 @@ const STATUSES: BookingStatus[] = ["Overdue", "Awaiting supplier", "Confirmed"];
 const ALL_SUPPLIERS = "All suppliers";
 const TAB_OF = Object.fromEntries(Object.entries(BOOKING_TABS).map(([k, v]) => [v, k])) as Record<BookingStatus, BookingTab>;
 
-type Props = { tab: BookingTab; bookings: Booking[]; counts: Record<BookingStatus, number>; appeals: number };
+type Props = {
+  tab: BookingTab;
+  bookings: Booking[];
+  counts: Record<BookingStatus, number>;
+  appeals: number;
+  reversals: number;
+  suppliers: { id: string; name: string }[];
+  supplier?: string;
+};
 
-export function BookingList({ tab: tabKey, bookings, counts: totals, appeals }: Props) {
-  const SUPPLIER_OPTIONS = useMemo(
-    () => [ALL_SUPPLIERS, ...Array.from(new Set(bookings.map((b) => b.supplier))).sort()],
-    [bookings],
-  );
-  const { search } = useGlobalSearch();
+export function BookingList({ tab: tabKey, bookings, counts: totals, appeals, reversals, suppliers, supplier: supplierId }: Props) {
+  const { hrefWith, set } = useUrlParams();
+  // Names can collide, so the URL carries the partner id and the menu labels repeats with a short id.
+  const labelled = suppliers.map((s) => ({
+    ...s,
+    label: suppliers.filter((x) => x.name === s.name).length > 1 ? `${s.name} (#${s.id.slice(-4)})` : s.name,
+  }));
+  const SUPPLIER_OPTIONS = [ALL_SUPPLIERS, ...labelled.map((s) => s.label)];
+  const supplier = labelled.find((s) => s.id === supplierId)?.label ?? ALL_SUPPLIERS;
   const tab: BookingStatus = BOOKING_TABS[tabKey];
   const [selected, setSelected] = useState<string[]>([]);
-  const [supplier, setSupplier] = useState(ALL_SUPPLIERS);
   const [dialog, setDialog] = useState<DecisionDialogState | null>(null);
   const { toast, show } = useToast();
 
   const rows = bookings;
   const counts = STATUSES.map((status) => ({ status, count: totals[status] }));
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return rows.filter(
-      (b) =>
-        (supplier === ALL_SUPPLIERS || b.supplier === supplier) &&
-        (!q || `${b.ref} ${b.agency} ${b.supplier} ${b.service}`.toLowerCase().includes(q)),
-    );
-  }, [rows, supplier, search]);
+  const filtered = rows;
 
   const selectedIds = selected.filter((id) => filtered.some((b) => b.id === id));
   const allOnPageSelected = filtered.length > 0 && filtered.every((b) => selectedIds.includes(b.id));
@@ -98,10 +101,10 @@ export function BookingList({ tab: tabKey, bookings, counts: totals, appeals }: 
               key: status,
               label: status,
               count: count.toLocaleString("en"),
-              href: `/bookings?tab=${TAB_OF[status]}`,
+              href: hrefWith({ tab: TAB_OF[status] }),
             })),
             { key: "appeals", label: "Appeals", count: appeals, href: "/bookings/appeals" },
-            { key: "reversals", label: "Reversals", href: "/bookings/reversals" },
+            { key: "reversals", label: "Reversals", count: reversals, href: "/bookings/reversals" },
           ]}
         />
         <div className="flex items-center gap-2.5">
@@ -109,7 +112,7 @@ export function BookingList({ tab: tabKey, bookings, counts: totals, appeals }: 
             heading="Supplier"
             options={SUPPLIER_OPTIONS}
             value={supplier}
-            onChange={setSupplier}
+            onChange={(name) => set({ supplier: labelled.find((s) => s.label === name)?.id })}
           />
           {tab !== "Confirmed" && (
             <Writable>

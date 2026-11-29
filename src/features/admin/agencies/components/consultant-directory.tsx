@@ -2,9 +2,9 @@
 
 import { Check, Clock, Eye, History } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useUrlParams } from "@/lib/use-url-params";
 import { useSyncedState } from "@/lib/use-synced-state";
 import { PageMeta } from "@/components/layout/page-meta";
-import { useGlobalSearch } from "@/components/layout/search-context";
 import {
   DataTable,
   FilterMenu,
@@ -27,31 +27,29 @@ import { reinstateConsultant, suspendConsultant } from "@/features/admin/agencie
 import { AgencySwitch } from "./agency-switch";
 import { SuspendConsultantDialog } from "./suspend-consultant-dialog";
 
-const tierFilters = ["All tiers", "Silver", "Gold", "Platinum"];
+const ALL_TIERS = "All tiers";
+const tierFilters = [ALL_TIERS, "Silver", "Gold", "Platinum"];
 
-export function ConsultantDirectory({ initialConsultants }: { initialConsultants: Consultant[] }) {
+type Props = { initialConsultants: Consultant[]; counts: Record<ConsultantBucket, number>; tab: ConsultantBucket; tier?: string };
+
+export function ConsultantDirectory({ initialConsultants, counts: serverCounts, tab, tier }: Props) {
   const [list, setList] = useSyncedState(initialConsultants);
-  const [tab, setTab] = useState<ConsultantBucket>("pending");
-  const [tier, setTier] = useState(tierFilters[0]);
-  const [page, setPage] = useState(1);
+  const { hrefWith, set } = useUrlParams();
   const [suspending, setSuspending] = useState<Consultant | null>(null);
-  const { search } = useGlobalSearch();
   const { toast, show } = useToast();
 
+  // Tab, tier and search are applied by the server; the counts follow local status changes until the next refresh.
   const counts = useMemo(() => {
     const tally = { pending: 0, active: 0, rejected: 0 };
     list.forEach((c) => tally[consultantBucket(c.status)]++);
-    return Object.fromEntries(consultantTabs.map((t) => [t.key, tally[t.key].toLocaleString("en")])) as Record<ConsultantBucket, string>;
-  }, [list]);
+    const base = { pending: 0, active: 0, rejected: 0 };
+    initialConsultants.forEach((c) => base[consultantBucket(c.status)]++);
+    return Object.fromEntries(
+      consultantTabs.map((t) => [t.key, (serverCounts[t.key] + tally[t.key] - base[t.key]).toLocaleString("en")]),
+    ) as Record<ConsultantBucket, string>;
+  }, [list, initialConsultants, serverCounts]);
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return list.filter((c) => {
-      if (consultantBucket(c.status) !== tab) return false;
-      if (tier !== tierFilters[0] && c.tier !== tier) return false;
-      return !q || `${c.name} ${c.email} ${c.agency}`.toLowerCase().includes(q);
-    });
-  }, [list, tab, tier, search]);
+  const rows = useMemo(() => list.filter((c) => consultantBucket(c.status) === tab), [list, tab]);
 
   const update = async (c: Consultant, status: Consultant["status"], message: string, call: () => Promise<{ ok: boolean; error?: string }>) => {
     const res = await call();
@@ -77,20 +75,13 @@ export function ConsultantDirectory({ initialConsultants }: { initialConsultants
         <PillTabs
           label="Consultant status"
           value={tab}
-          onChange={(k) => {
-            setTab(k as ConsultantBucket);
-            setPage(1);
-          }}
-          tabs={consultantTabs.map((t) => ({ key: t.key, label: t.label, count: counts[t.key] }))}
+          tabs={consultantTabs.map((t) => ({ key: t.key, label: t.label, count: counts[t.key], href: hrefWith({ tab: t.key }) }))}
         />
         <FilterMenu
           heading="Tier"
           options={tierFilters}
-          value={tier}
-          onChange={(v) => {
-            setTier(v);
-            setPage(1);
-          }}
+          value={tierFilters.find((t) => t.toLowerCase() === tier) ?? ALL_TIERS}
+          onChange={(v) => set({ tier: v === ALL_TIERS ? undefined : v.toLowerCase() })}
         />
       </div>
 
@@ -98,9 +89,7 @@ export function ConsultantDirectory({ initialConsultants }: { initialConsultants
         columns={columns}
         rows={rows}
         rowKey={(c) => c.id}
-        paging={{ page, onChange: setPage }}
-        empty="No consultants match your filters."
-        summary={(shown, total) => `Showing ${shown} of ${total} consultants`}
+        empty="No consultants in this view."
         actions={(c) => (
           <RowActions
             viewHref={`/agencies/consultants/${c.id}`}

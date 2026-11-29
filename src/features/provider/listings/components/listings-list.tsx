@@ -1,12 +1,12 @@
 "use client";
 
-import { CalendarDays, Eye, Pause, Play, Plus } from "lucide-react";
+import { CalendarDays, Eye, Pause, Play, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
 import { useGlobalSearch } from "@/components/layout/search-context";
 import { Button, ConfirmModal, DataTable, FilterMenu, PageBody, PillTabs, PrimaryCell, RowActions, useToast } from "@/components/ui";
 import { euro, formatMiles, type Listing, type ListingStatus } from "../data/listings";
-import { pauseListing, resumeListing } from "../actions";
+import { deleteListing, pauseListing, resumeListing } from "../actions";
 import { ListingStatusPill } from "./listing-status-pill";
 import { NewListingModal } from "./new-listing-modal";
 
@@ -16,10 +16,12 @@ const tabOrder: ListingStatus[] = ["Live", "Paused", "In review"];
 
 export function ListingsList({ rows }: { rows: Listing[] }) {
   const { search } = useGlobalSearch();
-  const [status, setStatus] = useState<ListingStatus>("Live");
+  // Opens on the first tab that has listings, so a lone listing in review is not hidden behind an empty Live tab.
+  const [status, setStatus] = useState<ListingStatus>(() => tabOrder.find((s) => rows.some((r) => r.status === s)) ?? "Live");
   const [category, setCategory] = useState(ALL_CATEGORIES);
   const [page, setPage] = useState(1);
   const [pausing, setPausing] = useState<Listing | null>(null);
+  const [deleting, setDeleting] = useState<Listing | null>(null);
   const [adding, setAdding] = useState(false);
   const { toast, show } = useToast();
 
@@ -39,6 +41,12 @@ export function ListingsList({ rows }: { rows: Listing[] }) {
     const result = await pauseListing(target.id);
     setPausing(null);
     show(result.ok ? "Listing paused. Agents can no longer redeem it." : result.error);
+  };
+
+  const remove = async (target: Listing) => {
+    const result = await deleteListing(target.id);
+    setDeleting(null);
+    show(result.ok ? "Listing deleted" : result.error);
   };
 
   const resume = async (target: Listing) => {
@@ -96,7 +104,7 @@ export function ListingsList({ rows }: { rows: Listing[] }) {
             { header: "Miles price", cell: (r) => <span className="text-ink-tertiary">{formatMiles(r.miles)}</span> },
             { header: "You settle at", cell: (r) => <span className="text-ink-tertiary">{euro(r.settleEuro)}</span> },
             { header: "Confirmation", cell: (r) => <span className="text-ink-tertiary">{r.confirmation}</span> },
-            { header: "Status", cell: (r) => <ListingStatusPill status={r.status} /> },
+            { header: "Status", cell: (r) => <ListingStatusPill status={r.status} raw={r.rawStatus} /> },
           ]}
           actions={(r) => (
             <RowActions
@@ -108,6 +116,7 @@ export function ListingsList({ rows }: { rows: Listing[] }) {
                 { label: "Manage availability", icon: CalendarDays, href: `/provider/listings/${r.id}/availability` },
                 ...(r.canPause ? [{ label: "Pause listing", icon: Pause, onClick: () => setPausing(r) }] : []),
                 ...(r.canResume ? [{ label: "Resume listing", icon: Play, onClick: () => resume(r) }] : []),
+                ...(r.editable ? [{ label: "Delete listing", icon: Trash2, danger: true, onClick: () => setDeleting(r) }] : []),
               ]}
             />
           )}
@@ -122,6 +131,16 @@ export function ListingsList({ rows }: { rows: Listing[] }) {
           cancelLabel="Keep live"
           onConfirm={() => pause(pausing)}
           onCancel={() => setPausing(null)}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          title="Delete this listing?"
+          body={`${deleting.title} will be removed for good. This cannot be undone.`}
+          confirmLabel="Delete listing"
+          cancelLabel="Keep it"
+          onConfirm={() => remove(deleting)}
+          onCancel={() => setDeleting(null)}
         />
       )}
       {adding && <NewListingModal onCreated={added} onClose={() => setAdding(false)} />}

@@ -42,7 +42,8 @@ export async function proxy(request: NextRequest) {
       if (request.cookies.has(SESSION_COOKIE)) res.cookies.delete(SESSION_COOKIE);
       return res;
     }
-    return redirect("/login");
+    const target = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
+    return redirect(target);
   }
 
   const { role } = session;

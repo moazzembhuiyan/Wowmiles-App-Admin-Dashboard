@@ -50,7 +50,7 @@ export function VendorDetail({ vendor, versions, campaigns }: Props) {
     <>
       <PageMeta
         title={vendor.name}
-        subtitle={`${vendor.type}${vendor.appliedOn ? ` · vendor since ${vendor.appliedOn}` : ""}`}
+        subtitle={`${vendor.category !== "Uncategorised" ? vendor.category : vendor.type}${vendor.appliedOn ? ` · vendor since ${vendor.appliedOn}` : ""}`}
         actions={editButton("hidden sm:inline-flex")}
       />
       <DetailLayout aside={<VendorSidebar versions={versions} campaigns={campaigns} />}>

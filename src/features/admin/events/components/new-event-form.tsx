@@ -2,6 +2,7 @@
 
 import { createEvent, updateEvent } from "@/features/admin/events/actions";
 import type { EventFormValues } from "@/features/admin/events/types";
+import type { PartnerOption } from "@/features/admin/vendors/options";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { XCircle } from "lucide-react";
@@ -19,7 +20,6 @@ import {
 } from "@/components/ui";
 
 const EVENT_TYPES = ["Trade fair", "Workshop", "Webinar", "Roadshow", "Familiarisation trip"];
-const SPONSORS = ["Emirates", "MSC Cruises", "Anantara", "Beverly Group", "CiaoPass", "Sixt Rent a Car"];
 const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four"];
 
 type EventForm = {
@@ -40,7 +40,7 @@ const INITIAL_FORM: EventForm = {
   venue: "",
   starts: "",
   ends: "",
-  sponsor: "Emirates",
+  sponsor: "",
   miles: "500",
   budget: "2000",
 };
@@ -58,11 +58,12 @@ function validate(form: EventForm): Errors {
   return errors;
 }
 
-export function NewEventForm({ initial }: { initial?: EventFormValues }) {
+export function NewEventForm({ initial, partners = [] }: { initial?: EventFormValues; partners?: PartnerOption[] }) {
   const router = useRouter();
   const editing = !!initial;
   const [form, setForm] = useState<EventForm>(initial ?? INITIAL_FORM);
-  const sponsors = SPONSORS.includes(form.sponsor) ? SPONSORS : [form.sponsor, ...SPONSORS];
+  const names = partners.map((p) => p.name);
+  const sponsors = [{ value: "", label: "No sponsor (Wowmiles)" }, ...(form.sponsor && !names.includes(form.sponsor) ? [form.sponsor] : []), ...names];
   const [errors, setErrors] = useState<Errors>({});
   const [created, setCreated] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -91,6 +92,7 @@ export function NewEventForm({ initial }: { initial?: EventFormValues }) {
       starts: form.starts,
       ends: form.ends,
       sponsor: form.sponsor,
+      sponsorSupplier: partners.find((p) => p.name === form.sponsor)?.supplierId,
       miles: rounded,
       budgetEur: Number(form.budget) || 0,
     };

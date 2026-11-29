@@ -10,7 +10,7 @@ const MESSAGES: Record<string, string> = {
   CAMPAIGN_ENDED_WINDOW: "The end date has already passed.",
   NO_ACTIVE_CONTRACT: "Your partner contract is not active yet, so campaigns cannot launch.",
   CAMPAIGN_NOT_FOUND: "This campaign no longer exists.",
-  INVALID_CAMPAIGN_STATE: "The campaign is not in a state where that is possible.",
+  INVALID_CAMPAIGN_STATE: "The campaign is not in a state where that is possible. Only drafts and rejected campaigns can be deleted.",
   CAMPAIGN_OVERLAP: "Another campaign of yours already covers these dates and services.",
   PAUSED_BY_ADMIN: "Beverly paused this campaign, so only they can resume it.",
   NO_BUDGET: "This campaign has no budget to top up.",
@@ -21,6 +21,13 @@ const MESSAGES: Record<string, string> = {
   EVENT_BUDGET_NOT_SET: "This event has no award budget set, so miles cannot be awarded.",
   AWARD_AMOUNT_INVALID: "That amount is outside the award range for this event.",
 };
+
+/** Turns raw backend validation text into something a supplier can act on. */
+const friendly = (message: string) =>
+  message
+    .replace(/endsAt must be after startsAt/i, "The end date must be after the start date.")
+    .replace(/Too small: expected number to be >=5000/i, "A campaign needs a budget of at least €50.")
+    .replace(/multiplier must be greater than 1/i, "Choose a multiplier above 1×.");
 
 export type CampaignInput = {
   title: string;
@@ -56,7 +63,10 @@ export async function saveCampaign(id: string | null, input: CampaignInput): Pro
       : await api<{ id: string }>("/campaigns", { method: "POST", body: payload });
     return data.id;
   }, MESSAGES);
-  if (result.ok) revalidatePath("/vendor/campaigns");
+  if (result.ok) {
+    revalidatePath("/vendor/campaigns");
+    if (id) revalidatePath(`/vendor/campaigns/${id}`);
+  } else result.error = friendly(result.error);
   return result;
 }
 
@@ -84,6 +94,13 @@ export async function topUpCampaign(id: string, amountEur: number, idempotencyKe
   );
 }
 
+export const submitCampaign = async (id: string) =>
+  done(`/vendor/campaigns/${id}`)(await run(() => api(`/campaigns/${id}/submit`, { method: "POST" }), MESSAGES));
+export const deleteCampaign = async (id: string) => {
+  const r = await run(() => api(`/campaigns/${id}`, { method: "DELETE" }), MESSAGES);
+  if (r.ok) revalidatePath("/vendor/campaigns");
+  return r;
+};
 export const pauseCampaign = async (id: string) =>
   done(`/vendor/campaigns/${id}`)(await run(() => api(`/campaigns/${id}/pause`, { method: "POST" }), MESSAGES));
 export const resumeCampaign = async (id: string) =>

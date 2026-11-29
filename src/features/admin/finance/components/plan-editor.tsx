@@ -75,7 +75,7 @@ export function PlanEditor({ plan }: { plan: Plan }) {
                 <Input size="lg" value={type === "Free" ? "€0" : price} disabled readOnly className="bg-surface-alt text-ink-tertiary" />
               </Field>
             </div>
-            <Field label="Commission rate" hint="75% of this funds agent miles, 25% is Beverly's">
+            <Field label="Commission rate" hint="All of this commission funds agent miles">
               <Input size="lg" value={rate} onChange={(e) => setRate(e.target.value)} />
             </Field>
           </FormCard>

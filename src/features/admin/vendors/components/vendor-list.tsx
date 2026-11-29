@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useSyncedState } from "@/lib/use-synced-state";
 import { useRouter } from "next/navigation";
 import { ClipboardCheck, Eye, PauseCircle, PlayCircle, Settings } from "lucide-react";
@@ -16,11 +16,10 @@ import {
   type MenuItem,
   type PillTone,
 } from "@/components/ui";
-import { useGlobalSearch } from "@/components/layout/search-context";
+import { useUrlParams } from "@/lib/use-url-params";
+import type { VendorSummary } from "@/features/admin/vendors/api";
 import { VENDOR_FILTERS, pct, type Vendor, type VendorStatus } from "@/features/admin/vendors/types";
 import { setVendorStatus } from "@/features/admin/vendors/actions";
-
-const PAGE_SIZE = 6;
 
 const STATUS_TONE: Record<VendorStatus, PillTone> = {
   Active: "success",
@@ -38,33 +37,34 @@ const columns: Column<Vendor>[] = [
   { header: "Status", cell: (v) => <Pill tone={STATUS_TONE[v.status]}>{v.status}</Pill> },
 ];
 
-export function VendorList({ vendors }: { vendors: Vendor[] }) {
+export function VendorList({
+  vendors,
+  summary,
+  tab,
+  total,
+}: {
+  vendors: Vendor[];
+  summary: VendorSummary;
+  tab: string;
+  total: number;
+}) {
   const router = useRouter();
-  const { search } = useGlobalSearch();
+  const { set } = useUrlParams();
   const { toast, show } = useToast();
   const [rows, setRows] = useSyncedState<Vendor[]>(vendors);
-  const [filter, setFilter] = useState<string>("All");
-  const [page, setPage] = useState(1);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return rows.filter(
-      (v) =>
-        (filter === "All" || v.status === filter) &&
-        (!q || [v.name, v.type, v.category].some((s) => s.toLowerCase().includes(q))),
-    );
-  }, [rows, filter, search]);
-
+  // Totals come from the server (all vendors); the loaded page only adjusts them after a local status change.
   const stats = useMemo(() => {
-    const active = rows.filter((v) => v.status === "Active");
-    const avg = active.length ? active.reduce((s, v) => s + v.rate, 0) / active.length : 0;
+    const changed = (to: VendorStatus) => rows.filter((v) => v.status === to && vendors.find((o) => o.id === v.id)?.status !== to).length;
+    const left = (from: VendorStatus) => rows.filter((v) => v.status !== from && vendors.find((o) => o.id === v.id)?.status === from).length;
+    const active = summary.active + changed("Active") - left("Active");
     return [
-      { label: "Active vendors", value: String(active.length), sub: "live in the directory" },
-      { label: "Under review", value: String(rows.filter((v) => v.status === "Under review").length), sub: "applications to verify" },
-      { label: "Rate requests", value: String(rows.filter((v) => v.pendingRate !== null).length), sub: "waiting for a decision" },
-      { label: "Average rate", value: `${avg.toFixed(2)}%`, sub: "across active vendors" },
+      { label: "Active vendors", value: String(active), sub: "live in the directory" },
+      { label: "Under review", value: String(summary.underReview + changed("Under review") - left("Under review")), sub: "applications to verify" },
+      { label: "Rate requests", value: String(summary.pendingRates), sub: "waiting for a decision" },
+      { label: "Average rate", value: `${summary.averageRatePct.toFixed(2)}%`, sub: "across active vendors" },
     ];
-  }, [rows]);
+  }, [rows, vendors, summary]);
 
   const setStatus = async (v: Vendor, status: VendorStatus) => {
     const res = await setVendorStatus(v.id, status === "Active" ? "active" : "hidden");
@@ -98,21 +98,17 @@ export function VendorList({ vendors }: { vendors: Vendor[] }) {
 
       <PillTabs
         tabs={FILTER_TABS}
-        value={filter}
+        value={tab}
         label="Vendor status"
-        onChange={(key) => {
-          setFilter(key);
-          setPage(1);
-        }}
+        onChange={(key) => set({ tab: key === "All" ? undefined : key })}
       />
 
       <DataTable
         columns={columns}
-        rows={filtered}
+        rows={rows}
         rowKey={(v) => v.id}
         empty="No matching vendors"
-        paging={{ page, onChange: setPage, pageSize: PAGE_SIZE }}
-        summary={(shown, total) => `Showing ${shown} of ${total} vendors`}
+        summary={(shown) => `Showing ${shown} of ${total} vendors`}
         actions={(v) => <RowActions viewHref={`/vendors/${v.id}`} viewLabel="View vendor" items={menuFor(v)} />}
       />
       {toast}

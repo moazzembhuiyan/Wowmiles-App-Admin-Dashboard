@@ -57,7 +57,7 @@ export function VendorReview({ vendor, docs: initialDocs }: { vendor: Vendor; do
               <CardHeader title="Proposed terms" subtitle="From the category default" />
               <div className="pb-1.5">
                 <DetailRow inset label="Category" value={vendor.category} />
-                <DetailRow inset label="Commission rate" sub="Commission × 7.5 gives the agent's miles" value={`${vendor.rate}%`} />
+                <DetailRow inset label="Commission rate" sub="All commission funds the agent's miles" value={`${vendor.rate}%`} />
               </div>
             </Card>
             {hasBadDocument && (

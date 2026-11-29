@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { Upload } from "lucide-react";
 import { Callout, Field, FormCard, Input, SelectField, Textarea, controlClass } from "@/components/ui";
 import { TabLayout } from "@/features/admin/academy/components/editor-parts";
-import { courseCategories, coursePartners } from "@/features/admin/academy/types";
+import type { PartnerOption } from "@/features/admin/vendors/options";
+import { courseCategories } from "@/features/admin/academy/types";
 
 export type CourseForm = {
   title: string;
@@ -15,13 +17,35 @@ export type CourseForm = {
   miles: string;
 };
 
+export type CourseErrors = Partial<Record<"title" | "cover" | "miles", string>>;
+
 type CourseDetailsTabProps = {
   form: CourseForm;
-  titleError: string;
+  errors: CourseErrors;
+  partners: PartnerOption[];
   onChange: (key: keyof CourseForm, value: string) => void;
 };
 
-export function CourseDetailsTab({ form, titleError, onChange }: CourseDetailsTabProps) {
+export function CourseDetailsTab({ form, errors, partners, onChange }: CourseDetailsTabProps) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+
+  const upload = async (file: File) => {
+    setUploading(true);
+    setUploadError("");
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const res = await fetch("/academy/upload", { method: "POST", body });
+      const json = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !json?.url) setUploadError(json?.error ?? "The upload failed. Try again.");
+      else onChange("cover", json.url);
+    } catch {
+      setUploadError("The upload failed. Try again.");
+    }
+    setUploading(false);
+  };
+
   return (
     <TabLayout
       aside={
@@ -37,17 +61,17 @@ export function CourseDetailsTab({ form, titleError, onChange }: CourseDetailsTa
       }
     >
       <FormCard title="Course" subtitle="What agents see in the catalogue">
-        <Field label="Course title" error={titleError}>
+        <Field label="Course title" error={errors.title}>
           <Input
             size="lg"
-            invalid={!!titleError}
+            invalid={!!errors.title}
             value={form.title}
             placeholder="Name this course"
             onChange={(e) => onChange("title", e.target.value)}
           />
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <SelectField size="lg" label="Partner" options={coursePartners} value={form.partner} onChange={(e) => onChange("partner", e.target.value)} />
+          <SelectField size="lg" label="Partner" options={[{ value: "", label: "WowMiles (no partner)" }, ...partners.map((p) => ({ value: p.id, label: p.name }))]} value={form.partner} onChange={(e) => onChange("partner", e.target.value)} />
           <SelectField
             size="lg"
             label="Category"
@@ -60,15 +84,19 @@ export function CourseDetailsTab({ form, titleError, onChange }: CourseDetailsTa
           <Textarea rows={2} value={form.description} onChange={(e) => onChange("description", e.target.value)} />
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Cover image">
+          <Field label="Cover image" error={uploadError || errors.cover}>
             <span className={`${controlClass({ size: "lg" })} flex cursor-pointer items-center gap-3`}>
               <Upload size={18} className="shrink-0 text-ink-tertiary" />
-              <span className={`truncate ${form.cover ? "" : "text-ink-tertiary"}`}>{form.cover || "Upload an image"}</span>
+              <span className={`truncate ${form.cover ? "" : "text-ink-tertiary"}`}>{uploading ? "Uploading..." : form.cover ? (form.cover.split("/").pop() ?? form.cover) : "Upload an image"}</span>
               <input
                 type="file"
                 accept="image/*"
                 className="sr-only"
-                onChange={(e) => e.target.files?.[0] && onChange("cover", e.target.files[0].name)}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void upload(file);
+                }}
               />
             </span>
           </Field>
@@ -78,7 +106,7 @@ export function CourseDetailsTab({ form, titleError, onChange }: CourseDetailsTa
         </div>
       </FormCard>
       <FormCard title="Miles" subtitle="What finishing this course pays">
-        <Field label="Miles on completion" hint="Paid once per agent, only when the quiz is passed">
+        <Field label="Miles on completion" error={errors.miles} hint="Paid once per agent, only when the quiz is passed">
           <Input size="lg" inputMode="numeric" value={form.miles} onChange={(e) => onChange("miles", e.target.value.replace(/\D/g, ""))} />
         </Field>
       </FormCard>

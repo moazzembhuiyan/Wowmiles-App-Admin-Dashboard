@@ -23,6 +23,8 @@ const copy: Record<DecisionKind, { title: (name: string) => string; lead: string
 type Props = {
   kind: DecisionKind | null;
   agencyName: string;
+  /** The agency is already approved, so rejecting it means taking the approval back. */
+  approved?: boolean;
   onClose: () => void;
   onSubmit: (kind: DecisionKind, note: string) => void;
 };
@@ -35,10 +37,17 @@ export function AgencyDecisionDialog({ kind, ...rest }: Props) {
   );
 }
 
-function Body({ kind, agencyName, onClose, onSubmit }: Props & { kind: DecisionKind }) {
+const revokeCopy = {
+  title: (name: string) => `Revoke approval for ${name}?`,
+  lead: "The agency goes back to rejected, is notified, and its agents cannot sign in. Miles they already hold are kept.",
+  cta: "Revoke approval",
+  label: "Reason for revoking",
+};
+
+function Body({ kind, agencyName, approved, onClose, onSubmit }: Props & { kind: DecisionKind }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const text = copy[kind];
+  const text = kind === "reject" && approved ? revokeCopy : copy[kind];
 
   const submit = () => {
     if (!note.trim()) return setError("A short note is required.");

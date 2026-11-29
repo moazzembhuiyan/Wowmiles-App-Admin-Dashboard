@@ -12,7 +12,15 @@ import { AuthHead, AuthSubmit, AuthTextLink } from "./auth-parts";
 
 type FieldErrors = { email?: string; password?: string; form?: string };
 
-export function LoginForm({ portal }: { portal: Pick<AuthPortal, "audience" | "emailDomain" | "apply"> }) {
+export function LoginForm({
+  portal,
+  returnTo,
+  expired = false,
+}: {
+  portal: Pick<AuthPortal, "audience" | "emailDomain" | "apply">;
+  returnTo?: string;
+  expired?: boolean;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -25,7 +33,7 @@ export function LoginForm({ portal }: { portal: Pick<AuthPortal, "audience" | "e
     if (!password) next.password = "Enter your password.";
     if (Object.keys(next).length === 0) {
       setPending(true);
-      const result = await loginAction(email, password).catch(() => ({ error: "Could not reach the server. Try again." }));
+      const result = await loginAction(email, password, returnTo).catch(() => ({ error: "Could not reach the server. Try again." }));
       if ("home" in result) {
         startRouteProgress();
         window.location.assign(result.home);
@@ -40,6 +48,11 @@ export function LoginForm({ portal }: { portal: Pick<AuthPortal, "audience" | "e
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
       <AuthHead title="Sign in" subtitle={portal.audience} />
+      {expired && (
+        <p role="status" className="rounded-xl bg-warning-subtle px-4 py-3 text-[14px] leading-5 text-ink">
+          Session expired. Sign in again to continue.
+        </p>
+      )}
       <AuthField
         label="Work email"
         type="email"
@@ -66,8 +79,7 @@ export function LoginForm({ portal }: { portal: Pick<AuthPortal, "audience" | "e
         autoComplete="current-password"
         error={errors.password}
       />
-      <div className="flex items-center justify-between gap-3 text-[14px] leading-5">
-        <span className="text-ink-tertiary">Single sign-on available</span>
+      <div className="flex items-center justify-end gap-3 text-[14px] leading-5">
         <Link href="/forgot-password" className="font-semibold text-brand hover:underline">
           Forgot password?
         </Link>

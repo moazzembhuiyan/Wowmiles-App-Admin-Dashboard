@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { PageMeta } from "@/components/layout/page-meta";
-import { Callout, Card, PageBody, SettingRow } from "@/components/ui";
+import { Button, Callout, Card, PageBody, SettingRow, WriteGate } from "@/components/ui";
+import { saveBookingRules } from "../actions";
+import type { Booking } from "../api";
 import { SectionTitle, SettingInput } from "./settings-parts";
 import { SettingsTabs } from "./settings-tabs";
 
@@ -19,14 +21,45 @@ const categories = [
 
 type Rules = { min: string; window: string; dup: string };
 
-const ruleRows: { key: keyof Rules; title: string; hint: string }[] = [
-  { key: "min", title: "Minimum booking value", hint: "Below this, no miles are issued" },
-  { key: "window", title: "Window to register", hint: "Days after travel ends" },
-  { key: "dup", title: "Duplicate detection", hint: "Same supplier reference inside this window is flagged" },
+const ruleRows: { key: keyof Rules; title: string; hint: string; unit: string }[] = [
+  { key: "min", title: "Minimum booking value", hint: "Below this, no miles are issued", unit: "EUR" },
+  { key: "window", title: "Window to register", hint: "Days after travel ends", unit: "days" },
+  { key: "dup", title: "Duplicate detection", hint: "Same supplier reference inside this window is flagged", unit: "days" },
 ];
 
-export function CategoriesSettings() {
-  const [rules, setRules] = useState<Rules>({ min: "€50", window: "30 days", dup: "90 days" });
+const toRules = (b: Booking): Rules => ({
+  min: String(b.minValueEurMinor / 100),
+  window: String(b.registrationWindowDays),
+  dup: String(b.duplicateWindowDays),
+});
+
+export function CategoriesSettings({ booking }: { booking: Booking }) {
+  const [rules, setRules] = useState<Rules>(toRules(booking));
+  const [saved, setSaved] = useState<Rules>(toRules(booking));
+  const [error, setError] = useState<string | undefined>();
+  const [done, setDone] = useState(false);
+  const [pending, startSave] = useTransition();
+  const dirty = ruleRows.some((r) => rules[r.key] !== saved[r.key]);
+
+  function save() {
+    setDone(false);
+    const min = Number(rules.min);
+    const window = Number(rules.window);
+    const dup = Number(rules.dup);
+    if (!rules.min || !(min >= 0)) {
+      return setError("Enter the minimum booking value in euros, for example 50 or 12.50.");
+    }
+    if (!Number.isInteger(window) || window < 0 || window > 3650) return setError("The registration window is a whole number of days, 0 to 3650.");
+    if (!Number.isInteger(dup) || dup < 1 || dup > 3650) return setError("The duplicate window is a whole number of days, 1 to 3650.");
+    setError(undefined);
+    startSave(async () => {
+      const result = await saveBookingRules({ minValueEurMinor: Math.round(min * 100), registrationWindowDays: window, duplicateWindowDays: dup });
+      if (result.ok) {
+        setSaved(rules);
+        setDone(true);
+      } else setError(result.error);
+    });
+  }
 
   return (
     <>
@@ -57,11 +90,36 @@ export function CategoriesSettings() {
                     widthClass="sm:w-24"
                     aria-label={r.title}
                     className="text-center"
+                    inputMode="decimal"
                     value={rules[r.key]}
-                    onChange={(e) => setRules((prev) => ({ ...prev, [r.key]: e.target.value }))}
+                    onChange={(e) => {
+                      setDone(false);
+                      setRules((prev) => ({ ...prev, [r.key]: e.target.value.replace(/[^0-9.]/g, "") }));
+                    }}
                   />
+                  <span className="mt-1 block text-center text-[12px] font-normal text-ink-tertiary">{r.unit}</span>
                 </SettingRow>
               ))}
+              <WriteGate>
+                <div className="flex flex-col gap-3 border-t border-hairline px-5 py-3.5">
+                  <p className="text-[14px] leading-5 text-ink-tertiary">Applies to bookings registered from now on.</p>
+                  {error && (
+                    <p role="alert" className="rounded-xl bg-error-subtle px-4 py-3 text-[14px] leading-5 text-error-ink">
+                      {error}
+                    </p>
+                  )}
+                  {done && (
+                    <p role="status" className="text-[14px] font-medium text-success-ink">
+                      Booking rules saved
+                    </p>
+                  )}
+                  <div className="flex justify-end">
+                    <Button variant="primary" onClick={save} disabled={!dirty || pending}>
+                      {pending ? "Saving…" : "Save rules"}
+                    </Button>
+                  </div>
+                </div>
+              </WriteGate>
             </Card>
           </div>
         </div>

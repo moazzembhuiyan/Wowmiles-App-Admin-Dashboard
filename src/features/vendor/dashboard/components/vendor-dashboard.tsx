@@ -7,9 +7,6 @@ import { eur } from "@/features/vendor/reservations/types";
 import type { Dashboard } from "../api";
 import { WaitingList } from "./waiting-list";
 
-/** No billing backend yet: the subscription panel stays static. */
-const subscription = { plan: "Negotiated", planType: "Airline", renews: "Automatic", renewsOn: "1 Jan 2027", annualFee: "€8,000" };
-
 export function VendorDashboard({ data }: { data: Dashboard }) {
   const { search } = useGlobalSearch();
 
@@ -41,11 +38,6 @@ export function VendorDashboard({ data }: { data: Dashboard }) {
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <WaitingList items={waiting} />
         <div className="flex flex-col gap-5">
-          <Panel title="Subscription">
-            <DetailRow label="Plan" sub={subscription.plan} value={subscription.planType} />
-            <DetailRow label="Renews" sub={subscription.renews} value={subscription.renewsOn} />
-            <DetailRow label="Annual fee" value={subscription.annualFee} />
-          </Panel>
           <Panel title="Active campaign" subtitle={campaign?.title ?? "None running"}>
             {campaign ? (
               <>
@@ -59,7 +51,7 @@ export function VendorDashboard({ data }: { data: Dashboard }) {
             )}
           </Panel>
           <Callout tone="info" title="Where your commission goes">
-            Every €1 of commission splits 75 / 25: €0.75 funds 7.5 miles for the agent who sold it, €0.25 is Beverly&apos;s.
+            Your commission funds the miles agents earn on the bookings you confirm.
           </Callout>
         </div>
       </div>

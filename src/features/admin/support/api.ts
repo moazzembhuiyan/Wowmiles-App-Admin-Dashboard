@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
 import type { ApiTeamMember } from "@/features/admin/team/api";
+import { can, type AdminRole } from "@/features/auth/permissions";
 import type { AgeTone, Message, Owner, Ticket, TicketCounts, TicketPriority, TicketStatus } from "./types";
 
 type ApiTicket = {
@@ -75,8 +76,10 @@ export async function getTicketDetail(id: string): Promise<{ ticket: Ticket; mes
   };
 }
 
-/** Active admins an operator can assign a ticket to. */
+/** Active admins whose role can act on tickets (read-only and finance roles are left out). */
 export async function listOwners(): Promise<Owner[]> {
   const { data } = await api<ApiTeamMember[]>("/admin/team", { query: { limit: 100 } });
-  return data.filter((m) => m.status === "active").map((m) => ({ id: m.id, name: m.name }));
+  return data
+    .filter((m) => m.status === "active" && can(m.adminRole as AdminRole, "support.write"))
+    .map((m) => ({ id: m.id, name: m.name, email: m.email }));
 }

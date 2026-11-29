@@ -50,9 +50,25 @@ export function toVendor(p: ApiPartner): Vendor {
   };
 }
 
-export async function listVendors(paging: PageParams): Promise<{ vendors: Vendor[]; page: PageInfo }> {
-  const { data, meta } = await api<ApiPartner[]>("/admin/partners", { query: { ...paging } });
-  return { vendors: data.map(toVendor), page: pageInfo(meta, paging, data.length) };
+export type VendorSummary = { active: number; underReview: number; suspended: number; pendingRates: number; averageRatePct: number };
+
+const STATUS_QUERY: Record<string, string> = { Active: "active", "Under review": "draft", Suspended: "hidden" };
+
+export async function listVendors(
+  paging: PageParams,
+  tab?: string,
+): Promise<{ vendors: Vendor[]; summary: VendorSummary; page: PageInfo }> {
+  const status = tab ? STATUS_QUERY[tab] : undefined;
+  const { data, meta } = await api<ApiPartner[]>("/admin/partners", { query: { ...paging, status } });
+  const s = (meta?.summary ?? {}) as Partial<VendorSummary>;
+  const summary: VendorSummary = {
+    active: s.active ?? 0,
+    underReview: s.underReview ?? 0,
+    suspended: s.suspended ?? 0,
+    pendingRates: s.pendingRates ?? 0,
+    averageRatePct: s.averageRatePct ?? 0,
+  };
+  return { vendors: data.map(toVendor), summary, page: pageInfo(meta, paging, data.length) };
 }
 
 export async function getVendor(id: string): Promise<Vendor | null> {

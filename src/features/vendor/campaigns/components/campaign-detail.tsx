@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PageMeta } from "@/components/layout/page-meta";
-import { Button, Callout, ConfirmModal, DetailRow, FormFrame, Panel, StatCard, useToast } from "@/components/ui";
-import { eur, type Campaign } from "../data/campaigns";
-import { endCampaign, pauseCampaign, resumeCampaign, topUpCampaign } from "../actions";
+import { Button, Callout, ConfirmModal, DetailRow, FormFrame, LinkButton, Panel, StatCard, useToast } from "@/components/ui";
+import { EDITABLE_STATUSES, eur, type Campaign } from "../data/campaigns";
+import { deleteCampaign, endCampaign, launchCampaign, pauseCampaign, resumeCampaign, submitCampaign, topUpCampaign } from "../actions";
 import { CampaignPerformance } from "./campaign-performance";
 import { TopUpDialog } from "./top-up-dialog";
 
@@ -16,8 +16,11 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
   const budget = c.budget ?? 0;
   const [pausing, setPausing] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [toppingUp, setToppingUp] = useState(false);
   const { toast, show } = useToast();
+  const [launchKey] = useState(() => crypto.randomUUID());
+  const editable = EDITABLE_STATUSES.includes(c.status);
 
   const closed = status === "Ended";
   const live = status === "Running";
@@ -43,6 +46,22 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
       />
       <FormFrame
         actions={
+          editable ? (
+            <>
+              <LinkButton href={`/vendor/campaigns/${c.id}/edit`} variant="secondary" size="lg">
+                Edit campaign
+              </LinkButton>
+              <Button size="lg" className="border-error text-error-ink hover:bg-error-subtle" onClick={() => setDeleting(true)}>
+                Delete campaign
+              </Button>
+              <Button size="lg" onClick={() => act(() => submitCampaign(c.id), `${c.name} submitted for review.`)}>
+                Submit for review
+              </Button>
+              <Button size="lg" variant="primary" onClick={() => act(() => launchCampaign(c.id, launchKey), `${c.name} launched.`)}>
+                Launch campaign
+              </Button>
+            </>
+          ) : (
           <>
             {status === "Paused" ? (
               <Button size="lg" disabled={c.pausedByAdmin} onClick={() => act(() => resumeCampaign(c.id), `${c.name} resumed.`)}>
@@ -60,6 +79,7 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
               Top up budget
             </Button>
           </>
+          )
         }
       >
         <div className="flex flex-col gap-4">
@@ -89,6 +109,11 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
               {c.pausedByAdmin && (
                 <Callout tone="warning" title="Paused by Beverly">
                   Only Beverly can resume this campaign. Contact support if you need it running.
+                </Callout>
+              )}
+              {editable && (
+                <Callout tone="neutral" title="Not live yet">
+                  {c.budget ? "This campaign is a draft. Launch it to start, or edit it first." : "This campaign has no budget yet. Edit it to set one, then launch."} Agents never see it until it is launched. You can delete it any time.
                 </Callout>
               )}
               {c.reviewNote && status === "Rejected" && (
@@ -123,6 +148,22 @@ export function CampaignDetail({ campaign: c }: { campaign: Campaign }) {
           onConfirm={() => {
             setEnding(false);
             act(() => endCampaign(c.id), `${c.name} ended.`);
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          danger
+          title="Delete campaign?"
+          body={`${c.name} is removed for good. It never ran, so no budget has been used.`}
+          confirmLabel="Delete campaign"
+          cancelLabel="Keep it"
+          onCancel={() => setDeleting(false)}
+          onConfirm={async () => {
+            setDeleting(false);
+            const result = await deleteCampaign(c.id);
+            if (result.ok) router.replace("/vendor/campaigns");
+            else show(result.error ?? "Something went wrong");
           }}
         />
       )}

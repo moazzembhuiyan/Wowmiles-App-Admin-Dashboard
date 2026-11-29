@@ -26,6 +26,21 @@ export type Template = {
   used: string;
 };
 
+/** An announcement loaded into the compose form for editing. Only drafts and scheduled ones can be edited. */
+export type ComposeInitial = {
+  id: string;
+  status: "draft" | "scheduled";
+  title: string;
+  body: string;
+  category: string;
+  audience: string;
+  channel: string;
+  /** ISO date-time, or empty for a draft that sends immediately. */
+  scheduledAt: string;
+  /** ISO date, or empty. */
+  expiresAt: string;
+};
+
 const none = { countries: [], userIds: [] };
 
 /** Audience presets the compose form offers, and the backend audience each one means. */

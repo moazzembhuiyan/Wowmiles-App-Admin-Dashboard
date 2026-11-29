@@ -24,7 +24,7 @@ export type Message = { who: string; when: string; staff: boolean; text: string 
 
 export type TicketCounts = Record<TicketStatus, number>;
 
-export type Owner = { id: string; name: string };
+export type Owner = { id: string; name: string; email?: string };
 
 export const STATUSES: TicketStatus[] = ["Open", "Waiting", "Resolved"];
 export const PRIORITIES: TicketPriority[] = ["Low", "Normal", "High", "Urgent"];

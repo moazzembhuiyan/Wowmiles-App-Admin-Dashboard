@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 import { pageInfo, type PageInfo, type PageParams } from "@/lib/paging";
-import { AUDIENCES, CATEGORIES, type Announcement, type Template } from "./types";
+import { ApiError } from "@/lib/api";
+import { AUDIENCES, CATEGORIES, CHANNELS, type Announcement, type ComposeInitial, type Template } from "./types";
 
 type ApiAnnouncement = {
   id: string;
@@ -12,6 +13,7 @@ type ApiAnnouncement = {
   channels: { inApp: boolean; push: boolean; email: boolean };
   status: Announcement["status"];
   scheduledAt: string | null;
+  expiresAt?: string | null;
   sentAt: string | null;
   stats: { openedPct: number };
 };
@@ -60,6 +62,29 @@ export function toAnnouncement(a: ApiAnnouncement): Announcement {
     openedTone: !a.sentAt || a.stats.openedPct >= 50 ? "success" : "warning",
     status: a.status,
   };
+}
+
+/** One announcement shaped for the compose form; null when it is missing or can no longer be edited. */
+export async function getAnnouncementForEdit(id: string): Promise<ComposeInitial | null> {
+  try {
+    const { data } = await api<ApiAnnouncement>(`/admin/announcements/${encodeURIComponent(id)}`);
+    if (data.status !== "draft" && data.status !== "scheduled") return null;
+    const channel = CHANNELS.find((c) => c.value.inApp === data.channels.inApp && c.value.push === data.channels.push && c.value.email === data.channels.email)?.label;
+    return {
+      id: data.id,
+      status: data.status,
+      title: data.title,
+      body: data.body ?? "",
+      category: CATEGORIES.find((c) => c.value === data.category)?.label ?? CATEGORIES[0].label,
+      audience: audienceLabel(data.audience),
+      channel: channel ?? channelLabel(data.channels),
+      scheduledAt: data.scheduledAt ?? "",
+      expiresAt: data.expiresAt ? data.expiresAt.slice(0, 10) : "",
+    };
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
 }
 
 export async function listAnnouncements(paging: PageParams): Promise<{ rows: Announcement[]; total: number; page: PageInfo }> {

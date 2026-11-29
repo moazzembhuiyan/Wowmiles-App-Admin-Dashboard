@@ -65,8 +65,8 @@ export type PartnerHeader = { title: string; subtitle: string };
 /** Name, category and rate for the page header, from the supplier's own partner profile. */
 export async function getPartnerHeader(): Promise<PartnerHeader> {
   try {
-    const { data: p } = await api<{ name: string; ratePct?: number; status?: string; categories?: { name: string }[] }>("/partners/me");
-    const category = p.categories?.[0]?.name ?? "Partner";
+    const { data: p } = await api<{ name: string; ratePct?: number; status?: string; categories?: { name: string }[]; serviceTypeLabel?: string }>("/partners/me");
+    const category = p.categories?.map((c) => c.name).join(", ") || p.serviceTypeLabel || "Partner";
     return {
       title: p.name,
       subtitle: `${category} · ${p.ratePct ?? 0}% commission · ${p.status === "active" ? "contract active" : (p.status ?? "pending")}`,

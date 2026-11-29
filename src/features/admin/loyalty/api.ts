@@ -51,9 +51,9 @@ type ApiAgentRow = {
 
 export type Balances = { agents: LoyaltyAgent[]; page: PageInfo };
 
-export async function listBalances(paging: PageParams, negativeOnly = false): Promise<Balances> {
+export async function listBalances(paging: PageParams, negativeOnly = false, tier?: string): Promise<Balances> {
   const { data, meta } = await api<ApiAgentRow[]>("/admin/agents", {
-    query: { ...paging, sort: negativeOnly ? "available" : "-available", negative: negativeOnly ? "true" : undefined },
+    query: { ...paging, sort: negativeOnly ? "available" : "-available", negative: negativeOnly ? "true" : undefined, tier },
   });
   const agents = data.map((a) =>
     shape({ id: a.id, name: a.name, agency: a.agency?.name, tier: a.tier, points: a.points, ...a.miles, joinedAt: a.joinedAt }),
@@ -125,7 +125,7 @@ export async function listAdjustments(paging: PageParams): Promise<{ adjustments
     adjustments: data.map((a) => ({
       id: a.id,
       date: date(a.createdAt),
-      agent: a.agent?.name ?? "Unknown agent",
+      agent: a.agent?.name ?? "Deleted user",
       agentId: a.agent?.id ?? "",
       amount: a.amount,
       reason: a.reason,
@@ -161,7 +161,14 @@ export async function listFlagged(paging: PageParams): Promise<{ items: FlaggedI
     agentId: w.agent.id,
     agent: w.agent.name,
     agency: w.agent.agencyName ?? "No agency",
-    why: w.flags.map((f) => WHY[f]).join(". ") || "Needs review",
+    why:
+      w.flags
+        .map((f) =>
+          f === "shortfall"
+            ? `Open shortfall of ${w.openShortfallMiles.toLocaleString("en-GB")} miles after a reversal or adjustment. It stays open until an admin marks it recovered or written off${w.available > 0 ? `, even though the wallet has ${w.available.toLocaleString("en-GB")} available now` : ""}`
+            : WHY[f],
+        )
+        .join(". ") || "Needs review",
     booking: "See ledger",
     milesAtRisk: w.openShortfallMiles || Math.max(0, -w.available),
     raised: ago(w.updatedAt),

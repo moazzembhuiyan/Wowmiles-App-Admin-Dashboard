@@ -3,13 +3,14 @@
 import { Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { forgotPasswordAction } from "@/features/auth/actions";
 import type { AuthPortal } from "@/features/auth/portal";
 import { isEmail } from "@/features/auth/validation";
 import { AuthField } from "./auth-field";
 import { AuthHead, AuthSubmit, AuthTextLink } from "./auth-parts";
 
 type ForgotFormProps = {
-  portal: Pick<AuthPortal, "emailDomain" | "accountNoun">;
+  portal: Pick<AuthPortal, "emailDomain">;
   initialEmail?: string;
 };
 
@@ -17,16 +18,14 @@ export function ForgotForm({ portal, initialEmail = "" }: ForgotFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState<string | undefined>();
+  const [pending, setPending] = useState(false);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const value = email.trim().toLowerCase();
     if (!isEmail(value)) return setError("Enter a valid work email address.");
-    if (!value.endsWith(`@${portal.emailDomain}`)) {
-      return setError(
-        `We have no ${portal.accountNoun} account for that address. Check the spelling, or ask another administrator to add you.`,
-      );
-    }
+    setPending(true);
+    await forgotPasswordAction(value).catch(() => null);
     router.push("/forgot-password/sent?email=" + encodeURIComponent(value));
   }
 
@@ -46,7 +45,7 @@ export function ForgotForm({ portal, initialEmail = "" }: ForgotFormProps) {
         autoComplete="email"
         error={error}
       />
-      <AuthSubmit>Send reset link</AuthSubmit>
+      <AuthSubmit pending={pending}>{pending ? "Sending…" : "Send reset link"}</AuthSubmit>
       <AuthTextLink href="/login">Back to sign in</AuthTextLink>
     </form>
   );

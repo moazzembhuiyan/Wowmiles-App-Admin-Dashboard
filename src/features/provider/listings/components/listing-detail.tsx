@@ -1,9 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Callout, ConfirmModal, FormFrame, LinkButton, useToast } from "@/components/ui";
 import { parseDuration, type Listing, type ListingDraft } from "../data/listings";
-import { pauseListing, resumeListing, saveListing, submitListing } from "../actions";
+import { deleteListing, pauseListing, resumeListing, saveListing, submitListing } from "../actions";
 import { ListingConditionsCard } from "./listing-conditions-card";
 import { ListingContentCard, type DraftErrors } from "./listing-content-card";
 import { ListingPricePanel } from "./listing-price-panel";
@@ -37,6 +38,8 @@ export function ListingDetail({ listing }: { listing: Listing }) {
   const [errors, setErrors] = useState<DraftErrors>({});
   const [pending, setPending] = useState(false);
   const [confirmingPause, setConfirmingPause] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const router = useRouter();
   const { toast, show } = useToast();
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -68,6 +71,11 @@ export function ListingDetail({ listing }: { listing: Listing }) {
     await act(() => pauseListing(listing.id), "Listing paused. Agents can no longer redeem it.");
   };
 
+  const remove = async () => {
+    setConfirmingDelete(false);
+    if (await act(() => deleteListing(listing.id), "Listing deleted")) router.replace("/provider/listings");
+  };
+
   const resume = () => act(() => resumeListing(listing.id), "Listing is live again");
 
   const status = listing.status;
@@ -77,9 +85,14 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       actions={
         <>
           <span className="mr-auto hidden items-center gap-2 text-[14px] text-ink-tertiary sm:flex">
-            Status <ListingStatusPill status={status} />
+            Status <ListingStatusPill status={status} raw={listing.rawStatus} />
           </span>
           {listing.canPause && <Button onClick={() => setConfirmingPause(true)}>Pause listing</Button>}
+          {listing.editable && (
+            <Button className="border-error text-error-ink hover:bg-error-subtle" disabled={pending} onClick={() => setConfirmingDelete(true)}>
+              Delete listing
+            </Button>
+          )}
           {listing.canResume && <Button onClick={resume}>Resume listing</Button>}
           <LinkButton variant="secondary" href={`/provider/listings/${listing.id}/availability`}>
             Manage availability
@@ -123,6 +136,16 @@ export function ListingDetail({ listing }: { listing: Listing }) {
           cancelLabel="Keep live"
           onConfirm={pause}
           onCancel={() => setConfirmingPause(false)}
+        />
+      )}
+      {confirmingDelete && (
+        <ConfirmModal
+          title="Delete this listing?"
+          body="It will be removed for good. This cannot be undone."
+          confirmLabel="Delete listing"
+          cancelLabel="Keep it"
+          onConfirm={remove}
+          onCancel={() => setConfirmingDelete(false)}
         />
       )}
       {toast}
