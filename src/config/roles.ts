@@ -23,7 +23,7 @@ export function isRole(value: string | undefined): value is Role {
 }
 
 /** Auth screens, reachable while signed out. */
-export const AUTH_ROUTES = ["/login", "/forgot-password", "/reset-password"];
+export const AUTH_ROUTES = ["/login", "/forgot-password", "/reset-password", "/apply"];
 
 /** An invited account still on its temporary password must set its own first. */
 export const SET_PASSWORD_PATH = "/set-new-password";

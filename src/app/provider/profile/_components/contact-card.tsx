@@ -1,0 +1,36 @@
+import { Field, FormCard, Input } from "@/components/ui";
+import type { ProfileForm } from "./data/profile";
+import type { ProfileSectionProps } from "./profile-types";
+
+type ContactField = { key: keyof ProfileForm; label: string; type?: string; autoComplete?: string };
+
+const pairs: ContactField[][] = [
+  [
+    { key: "phone", label: "Phone", type: "tel", autoComplete: "tel" },
+    { key: "email", label: "Email", type: "email", autoComplete: "email" },
+  ],
+  [{ key: "website", label: "Website", type: "text", autoComplete: "url" }],
+];
+
+export function ContactCard({ form, errors, onChange }: ProfileSectionProps) {
+  return (
+    <FormCard title="How agents reach you" subtitle="Shown on your profile in the app">
+      {pairs.map((pair) => (
+        <div key={pair[0].key} className="grid gap-4 sm:grid-cols-2">
+          {pair.map((f) => (
+            <Field key={f.key} label={f.label} error={errors[f.key]}>
+              <Input
+                size="lg"
+                type={f.type}
+                autoComplete={f.autoComplete}
+                invalid={!!errors[f.key]}
+                value={form[f.key]}
+                onChange={(e) => onChange(f.key, e.target.value)}
+              />
+            </Field>
+          ))}
+        </div>
+      ))}
+    </FormCard>
+  );
+}

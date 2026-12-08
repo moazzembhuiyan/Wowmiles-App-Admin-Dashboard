@@ -1,8 +1,9 @@
-import LoginForm from "./_components/LoginForm";
+import { LoginForm } from "../_components/login-form";
+import { adminPortal } from "../_components/portals";
 
-export const metadata = { title: "Sign in" };
+export const metadata = { title: `Sign in | ${adminPortal.name}` };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; expired?: string }> }) {
   const { next, expired } = await searchParams;
-  return <LoginForm next={next} expired={expired === "1"} />;
+  return <LoginForm portal={adminPortal} returnTo={next} expired={expired === "1"} />;
 }

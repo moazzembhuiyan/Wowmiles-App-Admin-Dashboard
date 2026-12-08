@@ -1,52 +1,89 @@
-/* Tailwind in its own layers so Ant Design's CSS-in-JS styles keep priority over the preflight reset. */
-@layer theme, base, antd, components, utilities;
 @import "tailwindcss";
 
-/* Design tokens from the WowMiles Figma file. The same values feed Ant Design (src/theme/mainTheme.ts). */
-@theme {
+/* Design tokens from the WowMiles Figma file (Admin Dashboard) */
+:root {
+  color-scheme: light;
+  --color-bg-canvas: #f8f9fb;
+  --color-bg-surface: #ffffff;
+  --color-bg-surface-alt: #f8f9fb;
+  --color-bg-accent: #f5b324;
+  --color-bg-brand-subtle: #eef0fc;
+  --color-bg-warning-subtle: #fffaeb;
+  --color-bg-error-subtle: #fef3f2;
+  --color-bg-info-subtle: #eff8ff;
+  --color-bg-success-subtle: #ecfdf3;
+  --color-border-hairline: #e4e7ee;
+  --color-text-primary: #1b2130;
+  --color-text-tertiary: #586174;
+  --color-text-brand: #3f4ab8;
+  --color-bg-brand-hover: #343f9f;
+  --color-text-warning: #b54708;
+  --color-text-error: #b42318;
+  --color-text-success: #027a48;
+  --color-text-info: #175cd3;
+  --color-status-warning: #dc6803;
+  --color-status-error: #d92d20;
+  --color-status-info: #1570ef;
+  --color-status-success: #12b76a;
+  --elevation-shadow: rgba(0, 0, 0, 0.03);
+}
+
+@theme inline {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: #f8f9fb;
-  --color-surface: #ffffff;
-  --color-accent: #f5b324;
-  --color-hairline: #e4e7ee;
-  --color-ink: #1b2130;
-  --color-ink-tertiary: #586174;
-  --color-brand: #3f4ab8;
-  --color-brand-hover: #343f9f;
-  --color-brand-subtle: #eef0fc;
-  --color-warning: #dc6803;
-  --color-warning-ink: #b54708;
-  --color-warning-subtle: #fffaeb;
-  --color-error: #d92d20;
-  --color-error-ink: #b42318;
-  --color-error-subtle: #fef3f2;
-  --color-success: #12b76a;
-  --color-success-ink: #027a48;
-  --color-success-subtle: #ecfdf3;
-  --color-info: #1570ef;
-  --color-info-ink: #175cd3;
-  --color-info-subtle: #eff8ff;
+  --color-canvas: var(--color-bg-canvas);
+  --color-surface: var(--color-bg-surface);
+  --color-surface-alt: var(--color-bg-surface-alt);
+  --color-accent: var(--color-bg-accent);
+  --color-brand-subtle: var(--color-bg-brand-subtle);
+  --color-warning-subtle: var(--color-bg-warning-subtle);
+  --color-error-subtle: var(--color-bg-error-subtle);
+  --color-info-subtle: var(--color-bg-info-subtle);
+  --color-success-subtle: var(--color-bg-success-subtle);
+  --color-hairline: var(--color-border-hairline);
+  --color-ink: var(--color-text-primary);
+  --color-ink-tertiary: var(--color-text-tertiary);
+  --color-brand: var(--color-text-brand);
+  --color-brand-hover: var(--color-bg-brand-hover);
+  --color-warning: var(--color-status-warning);
+  --color-warning-ink: var(--color-text-warning);
+  --color-error: var(--color-status-error);
+  --color-error-ink: var(--color-text-error);
+  --color-success-ink: var(--color-text-success);
+  --color-info-ink: var(--color-text-info);
+  --color-info: var(--color-status-info);
+  --color-success: var(--color-status-success);
 
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-card: 0 1px 1px -0.5px var(--elevation-shadow);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 html {
   min-width: 360px;
-  background: var(--color-canvas);
+  background: var(--color-bg-canvas);
 }
 
 body {
   margin: 0;
-  background: var(--color-canvas);
-  color: var(--color-ink);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
 
-.scroll-hide::-webkit-scrollbar {
-  display: none;
+button,
+input {
+  font: inherit;
 }
-.scroll-hide {
-  scrollbar-width: none;
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: #e5e7ff;
 }

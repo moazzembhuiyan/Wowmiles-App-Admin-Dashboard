@@ -13,14 +13,14 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: { default: "WowMiles Dashboard", template: "%s | WowMiles" },
+  title: { default: "WowMiles Admin", template: "%s | WowMiles Admin" },
   description: "WowMiles travel partner administration dashboard",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={jakarta.variable}>
-      <body className="font-sans">
+      <body>
         <Providers>
           <ReduxProvider>{children}</ReduxProvider>
         </Providers>

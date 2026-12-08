@@ -18,8 +18,13 @@ export type AdminOverview = {
   attention: { key: string; severity: "high" | "medium" | "low"; count: number; oldestAt: string | null }[];
 };
 
-/** Badge counts for the sidebar. */
-export type AdminCounts = Record<string, number>;
+/** Live counts behind the header bell and some tab badges. */
+export type AdminCounts = {
+  reservations?: { overdue: number; awaiting: number };
+  agencies?: { pending: number };
+  suppliers?: { pendingApplications: number };
+  loyalty?: { reversalsToProcess?: number };
+};
 
 const dashboardApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
