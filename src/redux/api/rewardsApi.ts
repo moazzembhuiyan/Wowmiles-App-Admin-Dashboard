@@ -67,7 +67,8 @@ const rewardsApi = baseApi.injectEndpoints({
       query: (id) => `/admin/rewards/${id}`,
       providesTags: ["rewards"],
     }),
-    createReward: builder.mutation<ApiResponse<{ id: string }>, RewardBody>({
+    /** The response is the stored document: `_id`, not the `id` the list endpoint returns. */
+    createReward: builder.mutation<ApiResponse<{ id?: string; _id?: string }>, RewardBody>({
       query: (body) => ({ url: "/admin/rewards", method: "POST", body }),
       invalidatesTags: ["rewards"],
     }),

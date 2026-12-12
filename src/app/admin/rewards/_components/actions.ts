@@ -86,8 +86,11 @@ export function useRewardActions() {
     createReward: (input: RewardInput & { stock: number }) =>
       run(async () => {
         const { data } = await create(rewardBody(input)).unwrap();
-        await publish(data.id).unwrap();
-        return data;
+        // The create response is the stored document, keyed `_id` (the list endpoint maps it to `id`).
+        const id = data.id ?? data._id;
+        if (!id) throw new Error("The reward was saved as a draft but its id was missing, so it was not published.");
+        await publish(id).unwrap();
+        return { ...data, id };
       }),
     updateReward: (id: string, input: RewardInput) =>
       run(() => update({ id, body: rewardBody(input) }).unwrap(), {

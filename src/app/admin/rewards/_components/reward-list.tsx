@@ -79,12 +79,14 @@ export function RewardList({ rewards: seed }: { rewards: Reward[] }) {
     show(`${r.name} duplicated as a draft.`);
   };
 
+  /** Hidden and draft rewards are published (a duplicate starts as a draft); live ones are hidden. */
   const toggleHidden = async (r: Reward) => {
-    const hidden = r.status === "Hidden";
-    const res = await setRewardHidden(r.id, !hidden);
+    const publish = r.status === "Hidden" || r.status === "Draft";
+    const res = await setRewardHidden(r.id, !publish);
     if (!res.ok) return show(res.error);
-    setItems((list) => list.map((x) => (x.id === r.id ? { ...x, status: hidden ? "Live" : "Hidden" } : x)));
-    show(hidden ? `${r.name} is back in the catalogue.` : `${r.name} hidden from the catalogue.`);
+    setItems((list) => list.map((x) => (x.id === r.id ? { ...x, status: publish ? "Live" : "Hidden" } : x)));
+    if (r.status === "Draft") show(`${r.name} is now in the catalogue.`);
+    else show(publish ? `${r.name} is back in the catalogue.` : `${r.name} hidden from the catalogue.`);
   };
 
   const confirmDelete = async (r: Reward) => {
@@ -117,7 +119,8 @@ export function RewardList({ rewards: seed }: { rewards: Reward[] }) {
                 { label: "Edit reward", icon: Settings, onClick: () => router.push(`/admin/rewards/${r.id}/edit`) },
                 { label: "Duplicate", icon: Plus, onClick: () => duplicate(r) },
                 {
-                  label: r.status === "Hidden" ? "Show in catalogue" : "Hide from catalogue",
+                  label:
+                    r.status === "Draft" ? "Publish to catalogue" : r.status === "Hidden" ? "Show in catalogue" : "Hide from catalogue",
                   icon: Clock,
                   onClick: () => toggleHidden(r),
                 },
